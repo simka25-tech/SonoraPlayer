@@ -70,6 +70,12 @@ import com.sonora.player.AuthState
 import com.sonora.player.MainViewModel
 import com.sonora.player.Screen
 import com.sonora.player.data.ThemeMode
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import com.sonora.player.player.PlayerUiState
 
 /** Высота контентной части нижней панели (без учёта системных инсетов). */
@@ -128,6 +134,7 @@ private fun MainScreen(vm: MainViewModel, p: PlayerUiState) {
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomPad = NavBarHeight + navBottom + (if (hasPlayer) 86.dp else 10.dp)
     val holder = rememberSaveableStateHolder()
+    val hazeState = rememberHazeState()
 
     BackHandler(enabled = vm.playerExpanded || vm.stack.size > 1) {
         if (vm.playerExpanded) vm.playerExpanded = false else vm.back()
@@ -136,6 +143,7 @@ private fun MainScreen(vm: MainViewModel, p: PlayerUiState) {
     Box(Modifier.fillMaxSize()) {
         AnimatedContent(
             vm.stack.last(),
+            modifier = Modifier.hazeSource(hazeState),
             transitionSpec = {
                 val forward = vm.navForward
                 // Новый экран мягко выезжает и проявляется, старый слегка уходит в сторону и гаснет.
@@ -167,7 +175,7 @@ private fun MainScreen(vm: MainViewModel, p: PlayerUiState) {
             ) {
                 MiniPlayer(vm, p) { vm.playerExpanded = true }
             }
-            BottomNavBar(current = vm.currentTab, onSelect = vm::openTab)
+            BottomNavBar(current = vm.currentTab, hazeState = hazeState, onSelect = vm::openTab)
         }
 
         AnimatedVisibility(
@@ -182,7 +190,7 @@ private fun MainScreen(vm: MainViewModel, p: PlayerUiState) {
 
 /** Нижняя панель навигации: Главная, Поиск, Моя медиатека, Параметры. */
 @Composable
-fun BottomNavBar(current: Screen, onSelect: (Screen) -> Unit) {
+fun BottomNavBar(current: Screen, hazeState: HazeState, onSelect: (Screen) -> Unit) {
     val items = listOf(
         Triple(Screen.Home, "Главная", Icons.Rounded.Home),
         Triple(Screen.Search, "Поиск", Icons.Rounded.Search),
@@ -190,13 +198,18 @@ fun BottomNavBar(current: Screen, onSelect: (Screen) -> Unit) {
         Triple(Screen.Settings, "Параметры", Icons.Rounded.Settings),
     )
     val outline = LocalSonoraColors.current.outline
-    val surface = Surface1
+    // «Матовое стекло»: контент за панелью размывается, сверху лёгкий тонирующий слой.
+    val hazeStyle = HazeStyle(
+        tint = HazeTint(Surface1.copy(alpha = 0.55f)),
+        blurRadius = 28.dp,
+        noiseFactor = 0.05f,
+    )
     Row(
         Modifier
             .fillMaxWidth()
+            .hazeEffect(hazeState, hazeStyle)
             .drawBehind {
-                drawRect(surface)
-                drawLine(outline.copy(alpha = 0.5f), start = Offset.Zero, end = Offset(size.width, 0f), strokeWidth = 0.5.dp.toPx())
+                drawLine(outline.copy(alpha = 0.4f), start = Offset.Zero, end = Offset(size.width, 0f), strokeWidth = 0.5.dp.toPx())
             }
             .navigationBarsPadding()
             .height(NavBarHeight)
