@@ -121,7 +121,7 @@ fun SettingsDialog(app: AppState, onClose: () -> Unit) {
                 Hotkeys()
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Sonora 1.2 · музыка с Synology Audio Station, Internet Archive и Jamendo",
+                    "Sonora 1.4 · музыка с Synology Audio Station, Internet Archive и Jamendo",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
