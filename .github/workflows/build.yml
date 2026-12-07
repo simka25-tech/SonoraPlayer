@@ -1,0 +1,92 @@
+name: Build all platforms
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build portable tar.gz
+        working-directory: desktop
+        run: ./packaging/linux/build-tarball.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sonora-linux
+          path: |
+            desktop/build/dist/*.tar.gz
+            desktop/build/dist/*.sha256
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            desktop/build/dist/*.tar.gz
+            desktop/build/dist/*.sha256
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build portable app
+        working-directory: desktop
+        run: .\gradlew.bat createDistributable
+      - name: Zip distributable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force desktop/build/dist | Out-Null
+          Compress-Archive -Force -Path desktop/build/compose/binaries/main/app/Sonora -DestinationPath desktop/build/dist/sonora-1.2.0-windows-x86_64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sonora-windows
+          path: desktop/build/dist/*.zip
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: desktop/build/dist/*.zip
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build release APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease
+      - name: Rename APK
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk out/sonora-1.2.0-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sonora-android
+          path: out/*.apk
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/*.apk
