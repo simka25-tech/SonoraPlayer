@@ -733,7 +733,6 @@ fun MiniPlayer(vm: MainViewModel, p: PlayerUiState, onExpand: () -> Unit) {
 
     Box(
         Modifier
-            .navigationBarsPadding()
             .padding(horizontal = 10.dp, vertical = 8.dp)
             .fillMaxWidth()
             .height(70.dp)

@@ -17,34 +17,63 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sonora.player.AuthState
 import com.sonora.player.MainViewModel
 import com.sonora.player.Screen
 import com.sonora.player.data.ThemeMode
 import com.sonora.player.player.PlayerUiState
+
+/** Высота контентной части нижней панели (без учёта системных инсетов). */
+val NavBarHeight = 64.dp
 
 @Composable
 fun SonoraRoot(vm: MainViewModel) {
@@ -88,7 +117,7 @@ fun SonoraRoot(vm: MainViewModel) {
                     AuthState.LoggedIn -> MainScreen(vm, p)
                 }
             }
-            Toast(vm.toast, Modifier.align(Alignment.BottomCenter).padding(bottom = if (p.current != null) 96.dp else 24.dp))
+            Toast(vm.toast, Modifier.align(Alignment.BottomCenter).padding(bottom = NavBarHeight + (if (p.current != null) 92.dp else 14.dp)))
         }
     }
 }
@@ -97,7 +126,7 @@ fun SonoraRoot(vm: MainViewModel) {
 private fun MainScreen(vm: MainViewModel, p: PlayerUiState) {
     val hasPlayer = p.current != null
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val bottomPad = (if (hasPlayer) 96.dp else 16.dp) + navBottom
+    val bottomPad = NavBarHeight + navBottom + (if (hasPlayer) 86.dp else 10.dp)
     val holder = rememberSaveableStateHolder()
 
     BackHandler(enabled = vm.playerExpanded || vm.stack.size > 1) {
@@ -121,19 +150,24 @@ private fun MainScreen(vm: MainViewModel, p: PlayerUiState) {
                 when (screen) {
                     Screen.Home -> HomeScreen(vm, bottomPad)
                     Screen.Search -> SearchScreen(vm, bottomPad)
+                    Screen.Library -> LibraryScreen(vm, bottomPad)
+                    Screen.Settings -> SettingsScreen(vm, bottomPad)
                     is Screen.AlbumDetail -> AlbumScreen(vm, screen.album, bottomPad)
                     is Screen.ArtistDetail -> ArtistScreen(vm, screen.artist, bottomPad)
                 }
             }
         }
 
-        AnimatedVisibility(
-            visible = hasPlayer && !vm.playerExpanded,
-            modifier = Modifier.align(Alignment.BottomCenter),
-            enter = slideInVertically(tween(500, easing = Motion.Emphasized)) { it } + fadeIn(tween(300)),
-            exit = slideOutVertically(tween(300, easing = Motion.Accelerate)) { it } + fadeOut(tween(200)),
-        ) {
-            MiniPlayer(vm, p) { vm.playerExpanded = true }
+        // Нижняя область: мини-плеер над панелью навигации.
+        Column(Modifier.align(Alignment.BottomCenter)) {
+            AnimatedVisibility(
+                visible = hasPlayer && !vm.playerExpanded,
+                enter = slideInVertically(tween(500, easing = Motion.Emphasized)) { it } + fadeIn(tween(300)),
+                exit = slideOutVertically(tween(300, easing = Motion.Accelerate)) { it } + fadeOut(tween(200)),
+            ) {
+                MiniPlayer(vm, p) { vm.playerExpanded = true }
+            }
+            BottomNavBar(current = vm.currentTab, onSelect = vm::openTab)
         }
 
         AnimatedVisibility(
@@ -143,6 +177,106 @@ private fun MainScreen(vm: MainViewModel, p: PlayerUiState) {
         ) {
             PlayerScreen(vm) { vm.playerExpanded = false }
         }
+    }
+}
+
+/** Нижняя панель навигации: Главная, Поиск, Моя медиатека, Параметры. */
+@Composable
+fun BottomNavBar(current: Screen, onSelect: (Screen) -> Unit) {
+    val items = listOf(
+        Triple(Screen.Home, "Главная", Icons.Rounded.Home),
+        Triple(Screen.Search, "Поиск", Icons.Rounded.Search),
+        Triple(Screen.Library, "Моя медиатека", Icons.Rounded.LibraryMusic),
+        Triple(Screen.Settings, "Параметры", Icons.Rounded.Settings),
+    )
+    val outline = LocalSonoraColors.current.outline
+    val surface = Surface1
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                drawRect(surface)
+                drawLine(outline.copy(alpha = 0.5f), start = Offset.Zero, end = Offset(size.width, 0f), strokeWidth = 0.5.dp.toPx())
+            }
+            .navigationBarsPadding()
+            .height(NavBarHeight)
+            .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items.forEach { (screen, label, icon) ->
+            NavItem(
+                label = label,
+                icon = icon,
+                selected = current == screen,
+                onClick = { onSelect(screen) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun NavItem(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val accent = MaterialTheme.colorScheme.primary
+    val content by animateColorAsState(
+        if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+        tween(300, easing = Motion.Standard),
+        label = "navContent",
+    )
+    val indicator by animateColorAsState(
+        if (selected) accent.copy(alpha = 0.16f) else accent.copy(alpha = 0f),
+        tween(350, easing = Motion.Standard),
+        label = "navIndicator",
+    )
+    val bounce by animateFloatAsState(
+        if (selected) 1f else 0f,
+        spring(dampingRatio = 0.55f, stiffness = 500f),
+        label = "navBounce",
+    )
+    Column(
+        modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            Modifier
+                .height(30.dp)
+                .fillMaxWidth(0.62f)
+                .clip(CircleShape)
+                .background(indicator),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                label,
+                tint = content,
+                modifier = Modifier
+                    .size(23.dp)
+                    .graphicsLayer {
+                        // При выборе вкладки иконка мягко «подпрыгивает».
+                        val s = 1f + bounce * 0.12f
+                        scaleX = s
+                        scaleY = s
+                        translationY = -bounce * 1.5.dp.roundToPx()
+                    },
+            )
+        }
+        Text(
+            label,
+            color = content,
+            fontSize = 10.5.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Clip,
+            softWrap = false,
+        )
     }
 }
 

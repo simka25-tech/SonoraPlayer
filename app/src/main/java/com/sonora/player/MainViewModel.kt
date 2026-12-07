@@ -46,6 +46,8 @@ sealed interface AuthState {
 sealed interface Screen {
     data object Home : Screen
     data object Search : Screen
+    data object Library : Screen
+    data object Settings : Screen
     data class AlbumDetail(val album: Album) : Screen
     data class ArtistDetail(val artist: Artist) : Screen
 }
@@ -312,6 +314,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openSearch() = push(Screen.Search)
+
+    /** Порядок корневых вкладок нижней панели — нужен для направления анимации. */
+    private val tabOrder = listOf(Screen.Home, Screen.Search, Screen.Library, Screen.Settings)
+
+    /** Переключение корневой вкладки: стек сбрасывается до одного экрана. */
+    fun openTab(screen: Screen) {
+        if (stack.size == 1 && stack.first() == screen) return
+        navForward = tabOrder.indexOf(screen) >= tabOrder.indexOf(stack.first())
+        stack.clear()
+        stack.add(screen)
+    }
+
+    /** Текущая корневая вкладка — основание стека. */
+    val currentTab: Screen get() = stack.first()
 
     fun openAlbum(album: Album) {
         val screen = Screen.AlbumDetail(album)

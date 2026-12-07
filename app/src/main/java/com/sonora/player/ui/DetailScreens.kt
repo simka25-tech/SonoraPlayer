@@ -312,8 +312,7 @@ fun SearchScreen(vm: MainViewModel, bottomPad: Dp) {
             .fillMaxSize()
             .statusBarsPadding(),
     ) {
-        Row(Modifier.padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = vm::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Назад") }
+        Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             TextField(
                 value = vm.query,
                 onValueChange = vm::onQuery,
