@@ -1,0 +1,19 @@
+.gradle/
+.kotlin/
+build/
+**/build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.msi
+*.jks
+*.keystore
+# Дубликат исходников из архива GitHub
+SonoraPlayer-main/
+desktop/build/
