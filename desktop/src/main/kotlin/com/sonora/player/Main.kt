@@ -42,6 +42,7 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
+import androidx.compose.ui.draw.clip
 import coil3.ImageLoader
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.disk.DiskCache
@@ -76,6 +77,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.sonora.player.ui.Surface2
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material.icons.rounded.SystemUpdateAlt
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import kotlin.system.exitProcess
 
 /** Значок приложения, нарисованный кодом: градиентный круг с эквалайзером. */
 object AppIcon : Painter() {
@@ -227,6 +234,64 @@ private fun SonoraRoot(app: AppState, onTheme: (Boolean) -> Unit) {
                     AuthState.LoggedOut -> LoginScreen(app)
                     AuthState.LoggedIn -> MainShell(app)
                 }
+            }
+
+            // Уведомление о новой версии с прогрессом загрузки.
+            app.updateInfo?.takeIf { !app.updateDismissed }?.let { info ->
+                val progress = app.updateProgress
+                AlertDialog(
+                    onDismissRequest = { if (progress == null) app.dismissUpdate() },
+                    containerColor = Surface2,
+                    shape = RoundedCornerShape(24.dp),
+                    icon = { Icon(Icons.Rounded.SystemUpdateAlt, null, tint = MaterialTheme.colorScheme.primary) },
+                    title = { Text("Обновление ${info.version}") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            when {
+                                app.updateInstalled -> Text("Обновление установлено. Перезапустите Sonora, чтобы применить его.")
+                                else -> Text("Доступна новая версия Sonora")
+                            }
+                            if (info.notes.isNotBlank() && !app.updateInstalled) {
+                                Text(
+                                    info.notes.take(400),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (progress != null) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    LinearProgressIndicator(
+                                        progress = { progress },
+                                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
+                                    )
+                                    Text(
+                                        "${(progress * 100).toInt()}%",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            if (app.updateError) {
+                                Text(
+                                    "Не удалось установить обновление — попробуйте скачать его с GitHub вручную",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        when {
+                            app.updateInstalled -> TextButton(onClick = { exitProcess(0) }) { Text("Перезапустить") }
+                            progress == null -> TextButton(onClick = app::startUpdate) { Text("Обновить") }
+                        }
+                    },
+                    dismissButton = {
+                        if (progress == null && !app.updateInstalled) {
+                            TextButton(onClick = app::dismissUpdate) { Text("Позже") }
+                        }
+                    },
+                )
             }
 
             // Подтверждение удаления файла с NAS — действие необратимо.

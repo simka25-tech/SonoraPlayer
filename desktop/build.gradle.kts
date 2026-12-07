@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "com.sonora"
-version = "1.4.0"
+version = "1.4.1"
 
 // Путь к проекту содержит кириллицу — jpackage и WiX с ней не дружат,
 // поэтому сборка идёт в каталог с латинским путём.
@@ -55,7 +55,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Rpm)
             packageName = "Sonora"
-            packageVersion = "1.4.0"
+            packageVersion = "1.4.1"
             description = "Sonora music player"
             vendor = "Sonora"
             // Только нужные модули JDK — дистрибутив получается в разы меньше.

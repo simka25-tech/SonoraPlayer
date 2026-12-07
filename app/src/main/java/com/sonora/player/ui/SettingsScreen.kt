@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Transform
+import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -79,12 +80,16 @@ fun SettingsScreen(vm: MainViewModel, bottomPad: Dp) {
         }
         SettingRow(Icons.Rounded.DeleteSweep, "Очистить историю", "Недавние и «Чаще всего»", onClick = vm::clearHistory)
         SettingRow(
+            Icons.Rounded.SystemUpdateAlt, "Проверить обновления", "Версия 1.4.1 — поиск новой на GitHub",
+            onClick = { vm.checkForUpdate(manual = true) },
+        )
+        SettingRow(
             Icons.AutoMirrored.Rounded.Logout, "Выйти", "Вернуться к экрану входа",
             tint = MaterialTheme.colorScheme.error,
             onClick = vm::logout,
         )
         Text(
-            "Sonora 1.4.0",
+            "Sonora 1.4.1",
             Modifier.fillMaxWidth(),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

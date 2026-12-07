@@ -13,8 +13,21 @@ android {
         applicationId = "com.sonora.player"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.4.0"
+        versionCode = 5
+        versionName = "1.4.1"
+    }
+
+    signingConfigs {
+        create("release") {
+            val storePath = System.getenv("SONORA_KEYSTORE") ?: "$rootDir/../release-keystore.jks"
+            val f = file(storePath)
+            if (f.exists()) {
+                storeFile = f
+                storePassword = System.getenv("SONORA_STORE_PASSWORD") ?: "sonora-release-2026"
+                keyAlias = System.getenv("SONORA_KEY_ALIAS") ?: "sonora"
+                keyPassword = System.getenv("SONORA_KEY_PASSWORD") ?: "sonora-release-2026"
+            }
+        }
     }
 
     buildTypes {
@@ -23,7 +36,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
+            val rel = signingConfigs.getByName("release")
+            signingConfig = if (rel.storeFile?.exists() == true) rel else signingConfigs.getByName("debug")
         }
     }
 
@@ -36,6 +50,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

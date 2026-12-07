@@ -17,3 +17,4 @@ captures/
 # Дубликат исходников из архива GitHub
 SonoraPlayer-main/
 desktop/build/
+release-keystore.jks

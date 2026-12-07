@@ -81,6 +81,8 @@ import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import com.sonora.player.player.PlayerUiState
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material.icons.rounded.SystemUpdateAlt
 
 /** Высота контентной части нижней панели (без учёта системных инсетов). */
 val NavBarHeight = 64.dp
@@ -129,6 +131,53 @@ fun SonoraRoot(vm: MainViewModel) {
                 }
             }
             Toast(vm.toast, Modifier.align(Alignment.BottomCenter).padding(bottom = NavBarHeight + (if (p.current != null) 92.dp else 14.dp)))
+
+            // Уведомление о новой версии с красивой загрузкой.
+            vm.updateInfo?.takeIf { !vm.updateDismissed }?.let { info ->
+                val progress = vm.updateProgress
+                AlertDialog(
+                    onDismissRequest = { if (progress == null) vm.dismissUpdate() },
+                    containerColor = Surface1,
+                    shape = RoundedCornerShape(24.dp),
+                    icon = { Icon(Icons.Rounded.SystemUpdateAlt, null, tint = MaterialTheme.colorScheme.primary) },
+                    title = { Text("Обновление ${info.version}") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("Доступна новая версия Sonora")
+                            if (info.notes.isNotBlank()) {
+                                Text(
+                                    info.notes.take(400),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (progress != null) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    LinearProgressIndicator(
+                                        progress = { progress },
+                                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)),
+                                    )
+                                    Text(
+                                        if (vm.updateError) "Ошибка загрузки — попробуйте позже" else "${(progress * 100).toInt()}%",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (vm.updateError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        if (progress == null) {
+                            TextButton(onClick = vm::startUpdate) { Text("Обновить") }
+                        }
+                    },
+                    dismissButton = {
+                        if (progress == null) {
+                            TextButton(onClick = vm::dismissUpdate) { Text("Позже") }
+                        }
+                    },
+                )
+            }
 
             // Подтверждение удаления файла с NAS — действие необратимо.
             vm.pendingDelete?.let { song ->
@@ -314,7 +363,7 @@ private fun NavItem(label: String, icon: ImageVector, selected: Boolean, onClick
             label,
             color = content,
             fontSize = 10.5.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             overflow = TextOverflow.Clip,
             softWrap = false,

@@ -53,7 +53,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force desktop/build/dist | Out-Null
-          Compress-Archive -Force -Path desktop/build/compose/binaries/main/app/Sonora -DestinationPath desktop/build/dist/sonora-1.4.0-windows-x86_64.zip
+          Compress-Archive -Force -Path desktop/build/compose/binaries/main/app/Sonora -DestinationPath desktop/build/dist/sonora-1.4.1-windows-x86_64.zip
       - uses: actions/upload-artifact@v4
         with:
           name: sonora-windows
@@ -73,14 +73,21 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+      - name: Decode signing keystore
+        run: echo "${{ secrets.SONORA_KEYSTORE_BASE64 }}" | base64 -d > release-keystore.jks
       - name: Build release APK
+        env:
+          SONORA_KEYSTORE: ${{ github.workspace }}/release-keystore.jks
+          SONORA_STORE_PASSWORD: ${{ secrets.SONORA_KEYSTORE_PASSWORD }}
+          SONORA_KEY_ALIAS: ${{ secrets.SONORA_KEY_ALIAS }}
+          SONORA_KEY_PASSWORD: ${{ secrets.SONORA_KEYSTORE_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew :app:assembleRelease
       - name: Rename APK
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk out/sonora-1.4.0-android.apk
+          cp app/build/outputs/apk/release/app-release.apk out/sonora-1.4.1-android.apk
       - uses: actions/upload-artifact@v4
         with:
           name: sonora-android

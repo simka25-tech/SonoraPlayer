@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import javax.swing.JFileChooser
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -117,11 +118,15 @@ fun SettingsDialog(app: AppState, onClose: () -> Unit) {
                     }
                     PillButton("Очистить", Icons.Rounded.DeleteSweep, primary = false, onClick = app::clearHistory)
                 }
+                Group("Обновления")
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PillButton("Проверить обновления", Icons.Rounded.SystemUpdateAlt, primary = false) { app.checkForUpdate(manual = true) }
+                }
                 Group("Горячие клавиши")
                 Hotkeys()
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Sonora 1.4 · музыка с Synology Audio Station, Internet Archive и Jamendo",
+                    "Sonora 1.4.1 · музыка с Synology Audio Station, Internet Archive и Jamendo",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

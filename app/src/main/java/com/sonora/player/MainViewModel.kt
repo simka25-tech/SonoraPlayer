@@ -231,6 +231,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun activate(src: MusicSource) {
+        checkForUpdate()
         src.transcode = settings.value.transcode
         source = src
         stack.clear()
@@ -422,6 +423,62 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // --- Удаление треков с NAS ---
 
     /** Трек, для которого показан диалог подтверждения удаления. */
+    // --- Обновления приложения ---
+
+    var updateInfo by mutableStateOf<com.sonora.player.data.UpdateInfo?>(null)
+    var updateProgress by mutableStateOf<Float?>(null)
+    var updateError by mutableStateOf(false)
+    var updateDismissed by mutableStateOf(false)
+    private var updateChecked = false
+
+    fun checkForUpdate(manual: Boolean = false) {
+        if (updateChecked && !manual) return
+        updateChecked = true
+        viewModelScope.launch {
+            val info = com.sonora.player.data.UpdateChecker.check(com.sonora.player.BuildConfig.VERSION_NAME)
+            if (info != null) {
+                updateInfo = info
+                updateDismissed = false
+            } else if (manual) {
+                notify("У вас последняя версия")
+            }
+        }
+    }
+
+    fun dismissUpdate() {
+        updateDismissed = true
+    }
+
+    fun startUpdate() {
+        val info = updateInfo ?: return
+        if (updateProgress != null) return
+        viewModelScope.launch {
+            updateError = false
+            updateProgress = 0f
+            val dir = java.io.File(getApplication<android.app.Application>().cacheDir, "apk")
+            val file = com.sonora.player.data.UpdateChecker.download(info, dir) { p ->
+                updateProgress = p
+            }
+            if (file == null) {
+                updateProgress = null
+                updateError = true
+                return@launch
+            }
+            installApk(file)
+        }
+    }
+
+    private fun installApk(file: java.io.File) {
+        val app = getApplication<android.app.Application>()
+        val uri = androidx.core.content.FileProvider.getUriForFile(app, app.packageName + ".fileprovider", file)
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        app.startActivity(intent)
+    }
+
     var pendingDelete by mutableStateOf<Song?>(null)
 
     fun dismissDelete() {

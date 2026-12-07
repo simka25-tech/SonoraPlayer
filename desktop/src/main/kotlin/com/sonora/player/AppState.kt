@@ -299,6 +299,7 @@ class AppState(val store: Store, val player: AudioPlayer) {
     }
 
     private fun activate(src: MusicSource) {
+        checkForUpdate()
         src.transcode = settings.transcode
         source = src
         routed = RoutedSource(src)
@@ -513,6 +514,62 @@ class AppState(val store: Store, val player: AudioPlayer) {
             SongAction.GoToAlbum -> openAlbum(Album(song.album, song.albumArtist.ifBlank { song.artist }, song.year))
             SongAction.GoToArtist -> openArtist(Artist(song.artist))
             SongAction.Delete -> if (src.canDelete) pendingDelete = song else notify("Источник не поддерживает удаление")
+        }
+    }
+
+    // --- Обновления приложения ---
+
+    var updateInfo by mutableStateOf<com.sonora.player.data.UpdateInfo?>(null)
+    var updateProgress by mutableStateOf<Float?>(null)
+    var updateError by mutableStateOf(false)
+    var updateInstalled by mutableStateOf(false)
+    var updateDismissed by mutableStateOf(false)
+    private var updateChecked = false
+
+    fun checkForUpdate(manual: Boolean = false) {
+        if (updateChecked && !manual) return
+        updateChecked = true
+        scope.launch {
+            val info = com.sonora.player.data.UpdateChecker.check(CURRENT_VERSION)
+            if (info != null) {
+                updateInfo = info
+                updateDismissed = false
+            } else if (manual) {
+                notify("У вас последняя версия")
+            }
+        }
+    }
+
+    fun dismissUpdate() {
+        updateDismissed = true
+    }
+
+    fun startUpdate() {
+        val info = updateInfo ?: return
+        if (updateProgress != null) return
+        scope.launch {
+            updateError = false
+            updateInstalled = false
+            updateProgress = 0f
+            val dir = java.io.File(System.getProperty("java.io.tmpdir"), "sonora-update")
+            val file = com.sonora.player.data.UpdateChecker.download(info, dir) { p ->
+                updateProgress = p
+            }
+            if (file == null) {
+                updateProgress = null
+                updateError = true
+                return@launch
+            }
+            if (com.sonora.player.data.UpdateChecker.isWindows) {
+                // На Windows просто открываем архив — самообновление запущенного exe невозможно.
+                java.awt.Desktop.getDesktop().open(file.parentFile)
+                updateProgress = null
+                notify("Распакуйте архив поверх текущей версии")
+            } else {
+                updateInstalled = com.sonora.player.data.UpdateChecker.installLinux(file)
+                updateProgress = null
+                if (!updateInstalled) updateError = true
+            }
         }
     }
 
@@ -740,6 +797,7 @@ class AppState(val store: Store, val player: AudioPlayer) {
     }
 
     private companion object {
+        const val CURRENT_VERSION = "1.4.1"
         const val PAGE = 300
     }
 }
