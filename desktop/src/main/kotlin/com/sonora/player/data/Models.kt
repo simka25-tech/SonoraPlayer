@@ -15,6 +15,8 @@ data class Song(
     val track: Int = 0,
     val bitrate: Int = 0,
     val format: String = "",
+    /** Путь к файлу на NAS — нужен для удаления через File Station. */
+    val path: String = "",
     /** Прямая ссылка на аудио (треки из интернета) или путь к скачанному файлу. */
     val url: String = "",
     val coverUrl: String = "",
@@ -60,6 +62,12 @@ interface MusicSource {
 
     /** Принадлежит ли сохранённая песня (избранное, история) этому источнику. */
     fun owns(song: Song): Boolean
+
+    /** Можно ли удалять файлы треков с сервера. */
+    val canDelete: Boolean get() = false
+
+    /** Удаляет файл трека с сервера. Вызывать только после подтверждения пользователем. */
+    suspend fun delete(song: Song): Unit = throw UnsupportedOperationException("Источник не поддерживает удаление")
 
     suspend fun logout() {}
 }

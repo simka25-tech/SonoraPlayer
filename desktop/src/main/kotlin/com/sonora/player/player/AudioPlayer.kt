@@ -89,6 +89,7 @@ class AudioPlayer(initialVolume: Float) {
     private var volume = initialVolume
     private var muted = false
     private var fade = 1f
+    private var trackFade = 1f
     private var wantPlay = false
     private var failures = 0
     private var sleepEndOfTrack = false
@@ -115,6 +116,7 @@ class AudioPlayer(initialVolume: Float) {
             val first = Random.nextInt(list.size)
             queue = listOf(list[first]) + (list.take(first) + list.drop(first + 1)).shuffled()
             index = 0
+            repeat = RepeatMode.All
         } else {
             queue = list
             index = start.coerceIn(0, list.lastIndex)
@@ -174,6 +176,15 @@ class AudioPlayer(initialVolume: Float) {
         if (i in queue.indices) load(i, autoplay = true)
     }
 
+    /** Убирает все вхождения трека из очереди (удаление файла с NAS). Текущий трек пропускается. */
+    fun removeFromQueue(songId: String) = fx {
+        val cur = queue.getOrNull(index)
+        queue = queue.filterNot { it.id == songId && it != cur }
+        original = original.filterNot { it.id == songId && it != cur }
+        if (cur != null) index = queue.indexOfFirst { it.id == cur.id }.coerceAtLeast(0)
+        publish()
+    }
+
     fun removeAt(i: Int) = fx {
         if (i !in queue.indices) return@fx
         if (i == index) {
@@ -217,6 +228,7 @@ class AudioPlayer(initialVolume: Float) {
                 original = queue
                 queue = listOf(cur) + (queue.take(index) + queue.drop(index + 1)).shuffled()
                 index = 0
+                if (repeat == RepeatMode.Off) repeat = RepeatMode.All
             } else {
                 queue = original
                 index = queue.indexOfFirst { it.id == cur.id }.coerceAtLeast(0)
@@ -457,6 +469,7 @@ class AudioPlayer(initialVolume: Float) {
     }
 
     private fun disposePlayer() {
+        trackFade = 1f
         mp?.let {
             it.setOnEndOfMedia(null)
             it.setOnError(null)
@@ -468,7 +481,24 @@ class AudioPlayer(initialVolume: Float) {
     }
 
     private fun applyVolume() {
-        mp?.volume = if (muted) 0.0 else (volume * fade).toDouble()
+        mp?.volume = if (muted) 0.0 else (volume * fade * trackFade).toDouble()
+    }
+
+    /** Плавное начало и конец трека: поднимаем громкость за 0.8с в начале и гасим за 1.2с в конце. */
+    private fun updateTrackFade() {
+        if (!ready || wantPlay.not()) return
+        val total = durationMs()
+        val pos = estimatedPosition()
+        val f = when {
+            pos < 0 || total <= 0 -> 1f
+            total - pos in 1..EDGE_OUT_MS -> ((total - pos) / EDGE_OUT_MS.toFloat()).coerceIn(0f, 1f)
+            pos < EDGE_IN_MS -> ((pos + 100f) / EDGE_IN_MS).coerceIn(0f, 1f)
+            else -> 1f
+        }
+        if (f != trackFade) {
+            trackFade = f
+            applyVolume()
+        }
     }
 
     private fun currentPosition(): Long =
@@ -537,15 +567,23 @@ class AudioPlayer(initialVolume: Float) {
         }
         if (ticker?.isActive == true) return
         ticker = scope.launch {
+            var tick = 0
             while (isActive) {
-                delay(2000)
-                fx { if (mp?.status == MediaPlayer.Status.PLAYING) publishPosition(null) }
+                delay(250)
+                fx {
+                    if (mp?.status == MediaPlayer.Status.PLAYING) {
+                        updateTrackFade()
+                        if (tick++ % 8 == 0) publishPosition(null)
+                    }
+                }
             }
         }
     }
 
     companion object {
         private const val FADE_MS = 10_000L
+        private const val EDGE_IN_MS = 800L
+        private const val EDGE_OUT_MS = 1_200L
 
         /** Запуск движка JavaFX (без окон) — нужен для MediaPlayer. */
         fun initPlatform() {

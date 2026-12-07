@@ -16,6 +16,16 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,14 +74,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sonora.player.MainViewModel
 import com.sonora.player.data.ThemeMode
-import java.util.Calendar
-
-fun greeting(): String = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
-    in 5..11 -> "Доброе утро"
-    in 12..17 -> "Добрый день"
-    in 18..22 -> "Добрый вечер"
-    else -> "Доброй ночи"
-}
 
 @Composable
 fun HomeScreen(vm: MainViewModel, bottomPad: Dp) {
@@ -80,22 +82,7 @@ fun HomeScreen(vm: MainViewModel, bottomPad: Dp) {
             .fillMaxSize()
             .statusBarsPadding(),
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(greeting(), style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    vm.source?.title.orEmpty(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            ThemeToggle(vm)
-        }
+        ProfileHeader(vm)
         AnimatedVisibility(vm.libraryError != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             ErrorBanner(vm.libraryError.orEmpty(), vm::loadLibrary)
         }
@@ -272,4 +259,131 @@ fun LuckyCard(enabled: Boolean, onClick: () -> Unit) {
                 .graphicsLayer { rotationZ = (shift - 0.5f) * 20f },
         )
     }
+}
+
+/** Шапка главной: локальный профиль вместо приветствия. Нажатие — редактирование. */
+@Composable
+fun ProfileHeader(vm: MainViewModel) {
+    val name by vm.profileName.collectAsStateWithLifecycle()
+    val emoji by vm.profileEmoji.collectAsStateWithLifecycle()
+    var editing by rememberSaveable { mutableStateOf(false) }
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(18.dp))
+                .clickable { editing = true }
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (emoji.isNotEmpty()) {
+                    Text(emoji, fontSize = 24.sp)
+                } else {
+                    Icon(Icons.Rounded.Person, "Профиль", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
+                }
+            }
+            Column(Modifier.padding(start = 12.dp)) {
+                Text(
+                    name.ifBlank { "Мой профиль" },
+                    style = MaterialTheme.typography.headlineSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    vm.source?.title.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        ThemeToggle(vm)
+    }
+
+    if (editing) {
+        ProfileDialog(
+            initialName = name,
+            initialEmoji = emoji,
+            onDismiss = { editing = false },
+            onSave = { n, e ->
+                vm.setProfile(n, e)
+                editing = false
+            },
+        )
+    }
+}
+
+private val profileEmojis = listOf(
+    "😀", "😎", "🥳", "🤠", "😺", "🐱", "🦊", "🐼", "🦁", "🐸",
+    "🎧", "🎸", "🎹", "🎤", "🎷", "🎺", "🎻", "🥁", "🎵", "🎶",
+    "⭐", "🔥", "🌙", "☀️", "🌈", "💜", "🍀", "🚀", "🏖️", "🎮",
+)
+
+/** Диалог редактирования профиля: имя и эмодзи-аватар. */
+@Composable
+fun ProfileDialog(initialName: String, initialEmoji: String, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf(initialName) }
+    var emoji by rememberSaveable { mutableStateOf(initialEmoji) }
+    val accent = MaterialTheme.colorScheme.primary
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Surface1,
+        shape = RoundedCornerShape(24.dp),
+        title = { Text("Мой профиль") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(30) },
+                    label = { Text("Имя") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "Аватар",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 14.dp, bottom = 8.dp),
+                )
+                profileEmojis.chunked(6).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        row.forEach { e ->
+                            val selected = e == emoji
+                            Box(
+                                Modifier
+                                    .padding(3.dp)
+                                    .size(42.dp)
+                                    .clip(CircleShape)
+                                    .background(if (selected) accent.copy(alpha = 0.2f) else Color.Transparent)
+                                    .clickable { emoji = if (selected) "" else e },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(e, fontSize = 22.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(name, emoji) }) { Text("Сохранить") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Отмена") }
+        },
+    )
 }

@@ -56,7 +56,7 @@ sealed interface AuthState {
 enum class Section(val title: String) {
     Home("Главная"),
     Search("Поиск"),
-    Songs("Песни"),
+    Songs("Треки"),
     Albums("Альбомы"),
     Artists("Исполнители"),
     Favorites("Избранное"),
@@ -72,7 +72,7 @@ sealed interface Screen {
     data class OnlineRelease(val release: OnlineAlbum) : Screen
 }
 
-enum class SongAction { PlayNext, AddToQueue, ToggleFavorite, GoToAlbum, GoToArtist }
+enum class SongAction { PlayNext, AddToQueue, ToggleFavorite, GoToAlbum, GoToArtist, Delete }
 
 @Stable
 class AppState(val store: Store, val player: AudioPlayer) {
@@ -85,6 +85,7 @@ class AppState(val store: Store, val player: AudioPlayer) {
 
     // --- Форма входа ---
     var loginServer by mutableStateOf("")
+    var loginPort by mutableStateOf("")
     var loginAccount by mutableStateOf("")
     var loginHttps by mutableStateOf(false)
     var loginTrustAll by mutableStateOf(false)
@@ -150,7 +151,8 @@ class AppState(val store: Store, val player: AudioPlayer) {
     private var toastJob: Job? = null
 
     /** Источник для плеера и обложек: библиотека плюс треки из интернета и скачанные файлы. */
-    private var routed: MusicSource? = null
+    var routed: MusicSource? = null
+        private set
 
     // --- Музыка из интернета ---
     var catalog by mutableStateOf(if (settings.jamendoClientId.isNotBlank()) Catalog.Jamendo else Catalog.Archive)
@@ -216,6 +218,7 @@ class AppState(val store: Store, val player: AudioPlayer) {
             s.mode == Session.DEMO -> activate(DemoSource())
             else -> {
                 loginServer = s.server
+                loginPort = s.port
                 loginAccount = s.account
                 loginHttps = s.https
                 loginTrustAll = s.trustAll
@@ -224,7 +227,15 @@ class AppState(val store: Store, val player: AudioPlayer) {
                     val api = SynologyApi(s.baseUrl)
                     api.queryInfo()
                     api.sid = s.sid
-                    api.ping()
+                    try {
+                        api.ping()
+                    } catch (e: SynologyException) {
+                        if (!e.isSessionError) throw e
+                        // Сессия истекла — входим заново сохранённым паролем.
+                        if (s.password.isEmpty()) throw e
+                        api.login(s.account, s.password, null)
+                        store.saveSession(s.copy(sid = api.sid.orEmpty()))
+                    }
                     activate(SynologySource(api, s.account))
                 } catch (e: CancellationException) {
                     throw e
@@ -246,7 +257,7 @@ class AppState(val store: Store, val player: AudioPlayer) {
             loginError = null
             try {
                 Net.trustAllCerts = loginTrustAll
-                val base = SynologyApi.normalizeBase(loginServer, loginHttps)
+                val base = SynologyApi.normalizeBase(loginServer, loginHttps, loginPort)
                 val api = SynologyApi(base)
                 api.queryInfo()
                 api.login(loginAccount.trim(), password, otp.takeIf { needOtp })
@@ -254,6 +265,7 @@ class AppState(val store: Store, val player: AudioPlayer) {
                     Session(
                         mode = Session.NAS, baseUrl = base, server = loginServer.trim(), https = loginHttps,
                         account = loginAccount.trim(), sid = api.sid.orEmpty(), trustAll = loginTrustAll,
+                        port = loginPort.trim(), password = password,
                     ),
                 )
                 needOtp = false
@@ -500,6 +512,31 @@ class AppState(val store: Store, val player: AudioPlayer) {
             SongAction.ToggleFavorite -> toggleFavorite(song)
             SongAction.GoToAlbum -> openAlbum(Album(song.album, song.albumArtist.ifBlank { song.artist }, song.year))
             SongAction.GoToArtist -> openArtist(Artist(song.artist))
+            SongAction.Delete -> if (src.canDelete) pendingDelete = song else notify("Источник не поддерживает удаление")
+        }
+    }
+
+    var pendingDelete by mutableStateOf<Song?>(null)
+
+    fun dismissDelete() {
+        pendingDelete = null
+    }
+
+    fun confirmDelete() {
+        val song = pendingDelete ?: return
+        pendingDelete = null
+        val src = routed ?: return
+        scope.launch {
+            try {
+                src.delete(song)
+                // Убираем следы трека локально и обновляем библиотеку.
+                store.removeFavorite(song.id)
+                player.removeFromQueue(song.id)
+                loadLibrary()
+                notify("«${song.title}» удалён с NAS")
+            } catch (e: Exception) {
+                notify("Не удалось удалить: ${e.message}")
+            }
         }
     }
 

@@ -38,6 +38,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.ElectricalServices
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
@@ -155,11 +156,24 @@ fun LoginScreen(vm: MainViewModel) {
                         .widthIn(max = 480.dp)
                         .offset { IntOffset(shake.value.roundToInt(), 0) },
                 ) {
-                    Field(
-                        vm.loginServer, { vm.loginServer = it }, "Адрес NAS", Icons.Rounded.Dns,
-                        placeholder = "192.168.1.10 или nas.example.com",
-                        keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.weight(1.8f)) {
+                            Field(
+                                vm.loginServer, { vm.loginServer = it }, "Адрес NAS", Icons.Rounded.Dns,
+                                placeholder = "192.168.1.10 или nas.example.com",
+                                keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                            )
+                        }
+                        Box(Modifier.weight(1f)) {
+                            Field(
+                                vm.loginPort,
+                                { vm.loginPort = it.filter(Char::isDigit).take(5) },
+                                "Порт", Icons.Rounded.ElectricalServices,
+                                placeholder = if (vm.loginHttps) "5001" else "5000",
+                                keyboard = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                            )
+                        }
+                    }
                     SwitchRow("HTTPS", "Порт по умолчанию 5001 вместо 5000", vm.loginHttps) { vm.loginHttps = it }
                     AnimatedVisibility(vm.loginHttps, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                         SwitchRow(

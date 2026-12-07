@@ -3,7 +3,7 @@ package com.sonora.player.data
 import kotlinx.coroutines.delay
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
-class SynologySource(private val api: SynologyApi, account: String) : MusicSource {
+class SynologySource(val api: SynologyApi, account: String) : MusicSource {
     override val title = "$account@${api.baseUrl.toHttpUrl().host}"
     override var transcode = false
 
@@ -38,6 +38,10 @@ class SynologySource(private val api: SynologyApi, account: String) : MusicSourc
 
     override fun artistCover(artist: Artist) =
         api.url(SynologyApi.COVER, "getcover", mapOf("artist_name" to artist.name))
+
+    override val canDelete get() = api.canDelete
+
+    override suspend fun delete(song: Song) = api.deleteFile(song.path)
 
     override fun owns(song: Song) = !song.id.startsWith(DemoSource.PREFIX)
 

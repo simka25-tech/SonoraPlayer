@@ -65,6 +65,17 @@ import com.sonora.player.ui.TextFocus
 import com.sonora.player.ui.rememberArtworkAccent
 import javafx.application.Platform
 import okio.Path.Companion.toOkioPath
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.rounded.DeleteOutline
+import com.sonora.player.ui.LocalCanDelete
+import androidx.compose.material3.Text
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.shape.RoundedCornerShape
+import com.sonora.player.ui.Surface2
 
 /** Значок приложения, нарисованный кодом: градиентный круг с эквалайзером. */
 object AppIcon : Painter() {
@@ -204,6 +215,7 @@ private fun SonoraRoot(app: AppState, onTheme: (Boolean) -> Unit) {
     val coverUrl = if (s.dynamicColors) state.current?.let(app::cover) else null
     val accent by rememberArtworkAccent(coverUrl, dark)
     SonoraTheme(dark, accent) {
+        CompositionLocalProvider(LocalCanDelete provides (app.routed?.canDelete == true)) {
         Box(Modifier.fillMaxSize().background(Bg)) {
             AnimatedContent(
                 app.auth,
@@ -216,6 +228,29 @@ private fun SonoraRoot(app: AppState, onTheme: (Boolean) -> Unit) {
                     AuthState.LoggedIn -> MainShell(app)
                 }
             }
+
+            // Подтверждение удаления файла с NAS — действие необратимо.
+            app.pendingDelete?.let { song ->
+                AlertDialog(
+                    onDismissRequest = app::dismissDelete,
+                    containerColor = Surface2,
+                    shape = RoundedCornerShape(24.dp),
+                    icon = { Icon(Icons.Rounded.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) },
+                    title = { Text("Удалить с NAS?") },
+                    text = {
+                        Text("«${song.title}» — файл будет удалён с сервера безвозвратно, вместе с ним пропадёт сама песня из библиотеки.")
+                    },
+                    confirmButton = {
+                        TextButton(onClick = app::confirmDelete) {
+                            Text("Удалить", color = MaterialTheme.colorScheme.error)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = app::dismissDelete) { Text("Отмена") }
+                    },
+                )
+            }
+        }
         }
     }
 }

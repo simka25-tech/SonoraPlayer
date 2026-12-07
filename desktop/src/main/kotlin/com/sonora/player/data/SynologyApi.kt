@@ -83,6 +83,14 @@ class SynologyApi(val baseUrl: String) {
         call(ARTIST, "list", mapOf("library" to "all", "limit" to "1", "offset" to "0"))
     }
 
+    val canDelete get() = FILE_DELETE in apis
+
+    /** Удаляет файл через File Station. Требует прав на удаление у пользователя. */
+    suspend fun deleteFile(path: String) {
+        require(path.isNotBlank()) { "Неизвестный путь к файлу" }
+        call(FILE_DELETE, "delete", mapOf("path" to path), post = true)
+    }
+
     suspend fun songs(offset: Int, limit: Int, filter: Map<String, String> = emptyMap()): Page<Song> {
         val data = call(
             SONG, "list",
@@ -203,6 +211,7 @@ class SynologyApi(val baseUrl: String) {
             track = tag?.int("track") ?: 0,
             bitrate = (audio?.int("bitrate") ?: 0) / 1000,
             format = audio?.str("codec").orEmpty().ifBlank { o.str("type") },
+            path = o.str("path"),
         )
     }
 
@@ -221,18 +230,25 @@ class SynologyApi(val baseUrl: String) {
         const val STREAM = "SYNO.AudioStation.Stream"
         const val COVER = "SYNO.AudioStation.Cover"
 
+        const val FILE_DELETE = "SYNO.FileStation.Delete"
+
         private val NEEDED = linkedMapOf(
             AUTH to 3, SONG to 1, ALBUM to 1, ARTIST to 1, SEARCH to 1, STREAM to 2, COVER to 3,
+            FILE_DELETE to 2,
         )
 
         /** "192.168.1.10" → "http://192.168.1.10:5000" и т.п. */
-        fun normalizeBase(input: String, https: Boolean): String {
+        fun normalizeBase(input: String, https: Boolean, port: String = ""): String {
             var s = input.trim().trimEnd('/')
             require(s.isNotEmpty()) { "Укажите адрес NAS" }
-            if (!s.startsWith("http://", true) && !s.startsWith("https://", true)) {
-                val port = if (Regex(":\\d+$").containsMatchIn(s)) "" else if (https) ":5001" else ":5000"
-                s = (if (https) "https://" else "http://") + s + port
+            // Убираем схему, если ввели — решение о ней принимает переключатель HTTPS.
+            s = s.removePrefix("http://").removePrefix("https://")
+            if (!Regex(":\\d+$").containsMatchIn(s)) {
+                val p = port.trim().ifBlank { if (https) "5001" else "5000" }
+                require(p.toIntOrNull() in 1..65535) { "Некорректный порт" }
+                s = "$s:$p"
             }
+            s = (if (https) "https://" else "http://") + s
             runCatching { s.toHttpUrl() }.getOrElse { throw IllegalArgumentException("Некорректный адрес NAS") }
             return s
         }

@@ -21,10 +21,13 @@ data class Session(
     val mode: String,
     val baseUrl: String = "",
     val server: String = "",
+    val port: String = "",
     val https: Boolean = false,
     val account: String = "",
     val sid: String = "",
     val trustAll: Boolean = false,
+    /** Сохраняется локально для автоматического входа при истечении сессии. */
+    val password: String = "",
 ) {
     companion object {
         const val DEMO = "demo"
@@ -54,6 +57,19 @@ class Prefs(context: Context) {
         val dynamic = booleanPreferencesKey("dynamic_colors")
         val transcode = booleanPreferencesKey("transcode")
         val theme = stringPreferencesKey("theme")
+        val profileName = stringPreferencesKey("profile_name")
+        val profileEmoji = stringPreferencesKey("profile_emoji")
+    }
+
+    // --- Профиль (локальный, хранится на устройстве) ---
+    val profileName: Flow<String> = store.data.map { it[K.profileName].orEmpty() }
+    val profileEmoji: Flow<String> = store.data.map { it[K.profileEmoji].orEmpty() }
+
+    suspend fun setProfile(name: String, emoji: String) {
+        store.edit {
+            it[K.profileName] = name.trim()
+            it[K.profileEmoji] = emoji
+        }
     }
 
     val session: Flow<Session?> = store.data.map { p ->
@@ -93,6 +109,20 @@ class Prefs(context: Context) {
         store.edit { it.remove(K.stats) }
     }
 
+    suspend fun removeFavorite(songId: String) {
+        store.edit { p ->
+            val list = decodeSongs(p[K.favorites]).filterNot { it.id == songId }
+            p[K.favorites] = json.encodeToString(list)
+        }
+    }
+
+    suspend fun removeStat(songId: String) {
+        store.edit { p ->
+            val list = decodeStats(p[K.stats]).filterNot { it.song.id == songId }
+            p[K.stats] = json.encodeToString(list)
+        }
+    }
+
     val settings: Flow<Settings> = store.data.map {
         Settings(
             dynamicColors = it[K.dynamic] ?: true,
@@ -112,6 +142,7 @@ class Prefs(context: Context) {
     suspend fun setTranscode(value: Boolean) {
         store.edit { it[K.transcode] = value }
     }
+
 
     private fun decodeSongs(raw: String?): List<Song> =
         raw?.let { runCatching { json.decodeFromString<List<Song>>(it) }.getOrNull() }.orEmpty()

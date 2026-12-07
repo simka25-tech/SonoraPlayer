@@ -52,7 +52,7 @@ sealed interface Screen {
     data class ArtistDetail(val artist: Artist) : Screen
 }
 
-enum class SongAction { PlayNext, AddToQueue, ToggleFavorite, GoToAlbum, GoToArtist }
+enum class SongAction { PlayNext, AddToQueue, ToggleFavorite, GoToAlbum, GoToArtist, DeleteFromNas }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val sonora = app as SonoraApp
@@ -66,6 +66,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // --- Форма входа ---
     var loginServer by mutableStateOf("")
+    var loginPort by mutableStateOf("")
     var loginAccount by mutableStateOf("")
     var loginHttps by mutableStateOf(false)
     var loginTrustAll by mutableStateOf(false)
@@ -96,6 +97,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val settings: StateFlow<Settings> =
         prefs.settings.stateIn(viewModelScope, SharingStarted.Eagerly, Settings())
+
+    // --- Профиль ---
+    val profileName: StateFlow<String> = prefs.profileName.stateIn(viewModelScope, SharingStarted.Eagerly, "")
+    val profileEmoji: StateFlow<String> = prefs.profileEmoji.stateIn(viewModelScope, SharingStarted.Eagerly, "")
 
     private val sourceFlow = snapshotFlow { source }
 
@@ -143,6 +148,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             s.mode == Session.DEMO -> activate(DemoSource())
             else -> {
                 loginServer = s.server
+                loginPort = s.port
                 loginAccount = s.account
                 loginHttps = s.https
                 loginTrustAll = s.trustAll
@@ -151,7 +157,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     val api = SynologyApi(s.baseUrl)
                     api.queryInfo()
                     api.sid = s.sid
-                    api.ping()
+                    try {
+                        api.ping()
+                    } catch (e: SynologyException) {
+                        if (!e.isSessionError) throw e
+                        // Сессия истекла — входим заново сохранённым паролем.
+                        if (s.password.isEmpty()) throw e
+                        api.login(s.account, s.password, null)
+                        prefs.saveSession(s.copy(sid = api.sid.orEmpty()))
+                    }
                     activate(SynologySource(api, s.account))
                 } catch (e: CancellationException) {
                     throw e
@@ -173,14 +187,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             loginError = null
             try {
                 Net.trustAllCerts = loginTrustAll
-                val base = SynologyApi.normalizeBase(loginServer, loginHttps)
+                val base = SynologyApi.normalizeBase(loginServer, loginHttps, loginPort)
                 val api = SynologyApi(base)
                 api.queryInfo()
                 api.login(loginAccount.trim(), password, otp.takeIf { needOtp })
                 prefs.saveSession(
                     Session(
-                        mode = Session.NAS, baseUrl = base, server = loginServer.trim(), https = loginHttps,
-                        account = loginAccount.trim(), sid = api.sid.orEmpty(), trustAll = loginTrustAll,
+                        mode = Session.NAS, baseUrl = base, server = loginServer.trim(), port = loginPort.trim(),
+                        https = loginHttps, account = loginAccount.trim(), sid = api.sid.orEmpty(),
+                        trustAll = loginTrustAll, password = password,
                     ),
                 )
                 needOtp = false
@@ -292,10 +307,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun handleError(e: Exception) {
         if (e is SynologyException && e.isSessionError) {
-            loginError = e.message
-            logout()
+            viewModelScope.launch {
+                if (silentRelogin()) {
+                    loadLibrary()
+                } else {
+                    loginError = e.message
+                    logout()
+                }
+            }
         } else {
             libraryError = e.localizedMessage ?: "Ошибка загрузки"
+        }
+    }
+
+    /** Тихий повторный вход сохранённым паролем. true — сессия восстановлена. */
+    private suspend fun silentRelogin(): Boolean {
+        val src = source as? SynologySource ?: return false
+        val s = prefs.session.first() ?: return false
+        if (s.password.isEmpty()) return false
+        return try {
+            src.api.login(s.account, s.password, null)
+            prefs.saveSession(s.copy(sid = src.api.sid.orEmpty()))
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
         }
     }
 
@@ -382,6 +419,51 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // --- Удаление треков с NAS ---
+
+    /** Трек, для которого показан диалог подтверждения удаления. */
+    var pendingDelete by mutableStateOf<Song?>(null)
+
+    fun dismissDelete() {
+        pendingDelete = null
+    }
+
+    fun confirmDelete() {
+        val song = pendingDelete ?: return
+        pendingDelete = null
+        val src = source ?: return
+        if (!src.canDelete) {
+            notify("Источник не поддерживает удаление")
+            return
+        }
+        viewModelScope.launch {
+            try {
+                src.delete(song)
+                songs = songs.filter { it.id != song.id }
+                searchResult = searchResult?.let { it.copy(songs = it.songs.filter { s -> s.id != song.id }) }
+                prefs.removeFavorite(song.id)
+                prefs.removeStat(song.id)
+                // Убираем из очереди воспроизведения.
+                val q = player.state.value.queue
+                for (i in q.indices.reversed()) {
+                    if (q[i].id == song.id) player.removeAt(i)
+                }
+                notify("«${song.title}» удалён с NAS")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notify(e.localizedMessage ?: "Не удалось удалить трек")
+            }
+        }
+    }
+
+    // --- Профиль ---
+
+    fun setProfile(name: String, emoji: String) {
+        viewModelScope.launch { prefs.setProfile(name, emoji) }
+        notify("Профиль обновлён")
+    }
+
     // --- Воспроизведение ---
 
     fun play(list: List<Song>, index: Int = 0, shuffle: Boolean = false) {
@@ -414,6 +496,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             SongAction.GoToArtist -> {
                 playerExpanded = false
                 openArtist(Artist(song.artist))
+            }
+            SongAction.DeleteFromNas -> {
+                if (source?.canDelete == true) pendingDelete = song
+                else notify("Удаление недоступно для этого источника")
             }
         }
     }

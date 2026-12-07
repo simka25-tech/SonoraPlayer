@@ -58,6 +58,8 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,6 +67,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -265,6 +268,8 @@ fun SongRow(
     }
 }
 
+val LocalCanDelete = staticCompositionLocalOf { false }
+
 @Composable
 fun SongMenu(expanded: Boolean, isFavorite: Boolean, onDismiss: () -> Unit, onAction: (SongAction) -> Unit) {
     DropdownMenu(expanded, onDismiss, shape = RoundedCornerShape(16.dp), containerColor = Surface2) {
@@ -276,6 +281,14 @@ fun SongMenu(expanded: Boolean, isFavorite: Boolean, onDismiss: () -> Unit, onAc
         ) { onAction(SongAction.ToggleFavorite) }
         MenuItem(Icons.Rounded.Album, "Перейти к альбому") { onAction(SongAction.GoToAlbum) }
         MenuItem(Icons.Rounded.Person, "Перейти к исполнителю") { onAction(SongAction.GoToArtist) }
+        if (LocalCanDelete.current) {
+            HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            DropdownMenuItem(
+                text = { Text("Удалить с NAS", color = MaterialTheme.colorScheme.error) },
+                leadingIcon = { Icon(Icons.Rounded.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) },
+                onClick = { onAction(SongAction.Delete) },
+            )
+        }
     }
 }
 

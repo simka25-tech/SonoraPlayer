@@ -56,7 +56,7 @@ import com.sonora.player.MainViewModel
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-private val libraryTabs = listOf("Песни", "Альбомы", "Исполнители", "Избранное")
+private val libraryTabs = listOf("Треки", "Альбомы", "Исполнители", "Избранное")
 
 @Composable
 fun LibraryScreen(vm: MainViewModel, bottomPad: Dp) {
@@ -152,7 +152,7 @@ fun SongsPage(vm: MainViewModel, bottomPad: Dp) {
     LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = bottomPad)) {
         item {
             PlayShuffleHeader(
-                plural(vm.songsTotal, "песня", "песни", "песен"),
+                plural(vm.songsTotal, "трек", "трека", "треков"),
                 onPlay = { vm.play(songs, 0) },
                 onShuffle = { vm.play(songs, shuffle = true) },
             )
@@ -237,7 +237,7 @@ fun FavoritesPage(vm: MainViewModel, bottomPad: Dp) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottomPad)) {
         item {
             PlayShuffleHeader(
-                plural(favorites.size, "песня", "песни", "песен"),
+                plural(favorites.size, "трек", "трека", "треков"),
                 onPlay = { vm.play(favorites, 0) },
                 onShuffle = { vm.play(favorites, shuffle = true) },
             )

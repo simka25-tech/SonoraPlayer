@@ -25,6 +25,9 @@ data class Session(
     val account: String = "",
     val sid: String = "",
     val trustAll: Boolean = false,
+    val port: String = "",
+    /** Пароль хранится локально для автовхода при истечении сессии. */
+    val password: String = "",
 ) {
     companion object {
         const val DEMO = "demo"
@@ -48,6 +51,8 @@ data class Settings(
     val volume: Float = 0.8f,
     val jamendoClientId: String = "",
     val downloadDir: String = "",
+    val profileName: String = "",
+    val profileEmoji: String = "",
 )
 
 @Serializable
@@ -93,6 +98,10 @@ class Store {
     fun flush() = write(_data.value)
 
     fun saveSession(s: Session?) = _data.update { it.copy(session = s) }
+
+    fun removeFavorite(songId: String) = _data.update { d ->
+        d.copy(favorites = d.favorites.filterNot { it.id == songId })
+    }
 
     fun toggleFavorite(song: Song) = _data.update { d ->
         val list = d.favorites.toMutableList()

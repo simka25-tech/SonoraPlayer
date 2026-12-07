@@ -60,6 +60,11 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -94,6 +99,7 @@ import com.sonora.player.data.Album
 import com.sonora.player.data.Artist
 import com.sonora.player.data.Song
 import java.time.LocalTime
+import androidx.compose.material3.AlertDialog
 
 internal val PagePadding = 32.dp
 
@@ -323,17 +329,99 @@ private fun HomeScreen(app: AppState) {
     }
 }
 
+
+/** Профиль слушателя: имя и эмодзи, правится по клику. Хранится локально. */
+@Composable
+private fun ProfileBadge(app: AppState) {
+    var editing by remember { mutableStateOf(false) }
+    val settings = app.store.data.collectAsState().value.settings
+    val name = settings.profileName.ifBlank { "Мой профиль" }
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable { editing = true }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (settings.profileEmoji.isNotBlank()) {
+            Text(settings.profileEmoji, style = MaterialTheme.typography.displaySmall)
+        }
+        Text(name, style = MaterialTheme.typography.displaySmall)
+        Icon(
+            Icons.Rounded.Edit, null,
+            Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+        )
+    }
+    if (editing) {
+        ProfileEditDialog(
+            initialName = settings.profileName,
+            initialEmoji = settings.profileEmoji,
+            onDismiss = { editing = false },
+        ) { n, e ->
+            app.updateSettings { it.copy(profileName = n.trim(), profileEmoji = e) }
+            editing = false
+        }
+    }
+}
+
+private val profileEmojis = listOf(
+    "\uD83D\uDE0E", "\uD83E\uDD73", "\uD83D\uDE0B", "\uD83D\uDC31", "\uD83D\uDC3B", "\uD83E\uDD8A",
+    "\uD83C\uDFB8", "\uD83C\uDFB9", "\uD83C\uDFA7", "\uD83C\uDFA4", "\uD83D\uDCA5", "\u26A1",
+    "\uD83C\uDF1F", "\uD83C\uDF0C", "\uD83D\uDD25", "\uD83C\uDF88", "\uD83C\uDFAE", "\uD83C\uDF4E",
+).map { it }
+
+@Composable
+private fun ProfileEditDialog(initialName: String, initialEmoji: String, onDismiss: () -> Unit, onSave: (String, String) -> Unit) {
+    var name by remember { mutableStateOf(initialName) }
+    var emoji by remember { mutableStateOf(initialEmoji) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Surface2,
+        shape = RoundedCornerShape(24.dp),
+        title = { Text("Профиль") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(30) },
+                    label = { Text("Имя") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                )
+                Text("Эмодзи", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                profileEmojis.chunked(6).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        row.forEach { e ->
+                            val selected = emoji == e
+                            Box(
+                                Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f) else Color.Transparent)
+                                    .clickable { emoji = if (selected) "" else e },
+                                contentAlignment = Alignment.Center,
+                            ) { Text(e, fontSize = 22.sp) }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(name, emoji) }) { Text("Сохранить") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Отмена") }
+        },
+    )
+}
+
+/** Профиль слушателя: имя и эмодзи, правится по клику. Хранится локально. */
+
 @Composable
 private fun HomeHero(app: AppState) {
     val accent = MaterialTheme.colorScheme.primary
-    val greeting = remember {
-        when (LocalTime.now().hour) {
-            in 5..11 -> "Доброе утро"
-            in 12..17 -> "Добрый день"
-            in 18..22 -> "Добрый вечер"
-            else -> "Доброй ночи"
-        }
-    }
     val shape = RoundedCornerShape(28.dp)
     Box(
         Modifier
@@ -351,7 +439,7 @@ private fun HomeHero(app: AppState) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(greeting, style = MaterialTheme.typography.displaySmall)
+                ProfileBadge(app)
                 Spacer(Modifier.height(6.dp))
                 Text(
                     app.source?.title.orEmpty(),
@@ -365,7 +453,7 @@ private fun HomeHero(app: AppState) {
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(Modifier.appear(2)) { StatBubble("${animatedCount(app.songsTotal)}", "песен", Icons.Rounded.MusicNote) }
+                Box(Modifier.appear(2)) { StatBubble("${animatedCount(app.songsTotal)}", "треков", Icons.Rounded.MusicNote) }
                 Box(Modifier.appear(3)) { StatBubble("${animatedCount(app.albums.size)}", "альбомов", Icons.Rounded.Album) }
                 Box(Modifier.appear(4)) { StatBubble("${animatedCount(app.artists.size)}", "исполнителей", Icons.Rounded.Person) }
             }
@@ -418,7 +506,7 @@ private fun SongsScreen(app: AppState) {
             val showAlbum = maxWidth > 720.dp
             ScrollingList(listState) {
                 item {
-                    PageTitle("Песни", plural(app.songsTotal, "песня", "песни", "песен")) {
+                    PageTitle("Треки", plural(app.songsTotal, "трек", "трека", "треков")) {
                         PlayActions({ app.play(app.songs) }, app::shuffleAll)
                     }
                 }
@@ -513,7 +601,7 @@ private fun FavoritesScreen(app: AppState) {
         val showAlbum = maxWidth > 720.dp
         ScrollingList {
             item {
-                PageTitle("Избранное", plural(list.size, "песня", "песни", "песен")) {
+                PageTitle("Избранное", plural(list.size, "трек", "трека", "треков")) {
                     PlayActions({ app.play(list) }, { app.play(list, shuffle = true) })
                 }
             }
@@ -597,7 +685,7 @@ private fun SearchScreen(app: AppState) {
                             }
                         }
                         if (result.songs.isNotEmpty()) {
-                            item { SectionTitle("Песни") }
+                            item { SectionTitle("Треки") }
                             tracks(app, result.songs, showAlbum)
                         }
                     }
@@ -681,7 +769,7 @@ private fun AlbumScreen(app: AppState, screen: Screen.AlbumDetail) {
         meta = listOfNotNull(
             album.artist.ifBlank { null },
             album.year.takeIf { it > 0 }?.toString(),
-            songs?.let { plural(it.size, "песня", "песни", "песен") },
+            songs?.let { plural(it.size, "трек", "трека", "треков") },
             totalMs.takeIf { it > 0 }?.let { formatDuration(it) },
         ).joinToString(" · "),
         songs = songs,
@@ -708,7 +796,7 @@ private fun ArtistScreen(app: AppState, screen: Screen.ArtistDetail) {
         label = "ИСПОЛНИТЕЛЬ",
         title = artist.name,
         meta = listOfNotNull(
-            songs?.let { plural(it.size, "песня", "песни", "песен") },
+            songs?.let { plural(it.size, "трек", "трека", "треков") },
             albums.size.takeIf { it > 0 }?.let { plural(it, "альбом", "альбома", "альбомов") },
         ).joinToString(" · "),
         songs = songs,
@@ -721,7 +809,7 @@ private fun ArtistScreen(app: AppState, screen: Screen.ArtistDetail) {
                         AlbumTile(album, app.albumCover(album), { app.openAlbum(album) }, { playAlbum(app, album) }, Modifier.width(170.dp))
                     }
                 }
-                SectionTitle("Песни")
+                SectionTitle("Треки")
             }
         },
     )

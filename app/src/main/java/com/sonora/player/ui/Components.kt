@@ -65,6 +65,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -268,6 +271,7 @@ fun SongRow(
 @Composable
 fun SongMenu(expanded: Boolean, isFavorite: Boolean, onDismiss: () -> Unit, onAction: (SongAction) -> Unit) {
     DropdownMenu(expanded, onDismiss, shape = RoundedCornerShape(16.dp), containerColor = Surface2) {
+        val canDelete = LocalCanDeleteFromNas.current
         MenuItem(Icons.Rounded.QueuePlayNext, "Воспроизвести далее") { onAction(SongAction.PlayNext) }
         MenuItem(Icons.AutoMirrored.Rounded.PlaylistAdd, "Добавить в очередь") { onAction(SongAction.AddToQueue) }
         MenuItem(
@@ -276,15 +280,27 @@ fun SongMenu(expanded: Boolean, isFavorite: Boolean, onDismiss: () -> Unit, onAc
         ) { onAction(SongAction.ToggleFavorite) }
         MenuItem(Icons.Rounded.Album, "Перейти к альбому") { onAction(SongAction.GoToAlbum) }
         MenuItem(Icons.Rounded.Person, "Перейти к исполнителю") { onAction(SongAction.GoToArtist) }
+        if (canDelete) {
+            MenuItem(Icons.Rounded.DeleteOutline, "Удалить с NAS", tint = MaterialTheme.colorScheme.error) { onAction(SongAction.DeleteFromNas) }
+        }
     }
 }
 
+/** Доступно ли удаление файлов с NAS — задаётся источником музыки. */
+val LocalCanDeleteFromNas = staticCompositionLocalOf { false }
+
 @Composable
-private fun MenuItem(icon: ImageVector, text: String, onClick: () -> Unit) {
+private fun MenuItem(icon: ImageVector, text: String, tint: Color = Color.Unspecified, onClick: () -> Unit) {
+    val colors = if (tint == Color.Unspecified) {
+        MenuDefaults.itemColors()
+    } else {
+        MenuDefaults.itemColors(textColor = tint, leadingIconColor = tint)
+    }
     DropdownMenuItem(
         text = { Text(text) },
         leadingIcon = { Icon(icon, null) },
         onClick = onClick,
+        colors = colors,
     )
 }
 

@@ -123,7 +123,7 @@ fun ArtistScreen(vm: MainViewModel, artist: Artist, bottomPad: Dp) {
                 title = artist.name,
                 subtitle = null,
                 meta = listOfNotNull(
-                    songs?.let { plural(it.size, "песня", "песни", "песен") },
+                    songs?.let { plural(it.size, "трек", "трека", "треков") },
                     artistAlbums.size.takeIf { it > 0 }?.let { plural(it, "альбом", "альбома", "альбомов") },
                 ).joinToString(" · "),
                 circle = true,

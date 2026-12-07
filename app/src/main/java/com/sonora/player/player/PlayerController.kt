@@ -69,6 +69,9 @@ class PlayerController(private val context: Context) {
     private var ticker: Job? = null
     private var sleepJob: Job? = null
 
+    /** Множитель громкости таймера сна — совмещается с плавными переходами треков. */
+    private var sleepFade = 1f
+
     /** Вызывается, когда начинает играть новый трек (для истории и статистики). */
     var onSongStarted: ((Song) -> Unit)? = null
 
@@ -118,6 +121,8 @@ class PlayerController(private val context: Context) {
             list.forEach { songs[it.id] = it }
             val start = if (shuffle) Random.nextInt(list.size) else index.coerceIn(0, list.lastIndex)
             c.shuffleModeEnabled = shuffle
+            // С перемешиванием очередь не должна заканчиваться — играем по кругу.
+            if (shuffle) c.repeatMode = Player.REPEAT_MODE_ALL
             c.setMediaItems(list.map { it.toMediaItem(source) }, start, 0L)
             c.prepare()
             c.play()
@@ -162,7 +167,11 @@ class PlayerController(private val context: Context) {
 
     fun removeAt(index: Int) = controller?.removeMediaItem(index)
 
-    fun toggleShuffle() = controller?.run { shuffleModeEnabled = !shuffleModeEnabled }
+    fun toggleShuffle() = controller?.run {
+        shuffleModeEnabled = !shuffleModeEnabled
+        // С перемешиванием очередь не должна заканчиваться.
+        if (shuffleModeEnabled && repeatMode == Player.REPEAT_MODE_OFF) repeatMode = Player.REPEAT_MODE_ALL
+    }
 
     fun cycleRepeat() = controller?.run {
         repeatMode = when (repeatMode) {
@@ -183,10 +192,12 @@ class PlayerController(private val context: Context) {
             delay((total - FADE_MS).coerceAtLeast(0))
             val steps = 20
             for (i in steps downTo 1) {
-                controller?.volume = i / steps.toFloat()
+                sleepFade = i / steps.toFloat()
+                if (controller?.isPlaying != true) controller?.volume = sleepFade
                 delay(FADE_MS / steps)
             }
             controller?.pause()
+            sleepFade = 1f
             controller?.volume = 1f
             _state.update { it.copy(sleepEndsAt = null) }
         }
@@ -200,6 +211,7 @@ class PlayerController(private val context: Context) {
     fun cancelSleepTimer() {
         sleepJob?.cancel()
         sleepJob = null
+        sleepFade = 1f
         controller?.volume = 1f
         _state.update { it.copy(sleepEndsAt = null, sleepEndOfTrack = false) }
     }
@@ -244,16 +256,36 @@ class PlayerController(private val context: Context) {
         )
     }
 
-    /** Редкая сверка позиции с плеером — между сверками UI интерполирует сам. */
+    /**
+     * Частый тикер во время воспроизведения.
+     * Управляет громкостью для плавного начала и конца трека,
+     * а также редко сверяет позицию — между сверками UI интерполирует сам.
+     */
     private fun updateTicker() {
         ticker?.cancel()
         if (controller?.isPlaying != true) return
         ticker = scope.launch {
+            var tick = 0
             while (isActive) {
-                delay(5000)
-                controller?.let(::syncPosition)
+                delay(120)
+                val c = controller ?: break
+                if (!c.isPlaying) break
+                applyFadeVolume(c)
+                if (++tick % 40 == 0) syncPosition(c)
             }
         }
+    }
+
+    /** Плавное начало и конец трека: громкость зависит от позиции, поэтому перемотка не ломает эффект. */
+    private fun applyFadeVolume(c: MediaController) {
+        val dur = c.duration
+        if (dur <= 0) {
+            c.volume = sleepFade
+            return
+        }
+        val pos = c.currentPosition
+        val factor = minOf(pos / FADE_IN.toFloat(), (dur - pos) / FADE_OUT.toFloat(), 1f).coerceIn(0f, 1f)
+        c.volume = factor * sleepFade
     }
 
     private fun Song.toMediaItem(source: MusicSource): MediaItem {
@@ -275,5 +307,7 @@ class PlayerController(private val context: Context) {
 
     private companion object {
         const val FADE_MS = 10_000L
+        const val FADE_IN = 1_200L
+        const val FADE_OUT = 2_500L
     }
 }

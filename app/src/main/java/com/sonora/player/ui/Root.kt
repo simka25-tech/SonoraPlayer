@@ -51,6 +51,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,6 +108,7 @@ fun SonoraRoot(vm: MainViewModel) {
     }
 
     SonoraTheme(dark, accent) {
+        CompositionLocalProvider(LocalCanDeleteFromNas provides (vm.source?.canDelete == true)) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -124,6 +129,29 @@ fun SonoraRoot(vm: MainViewModel) {
                 }
             }
             Toast(vm.toast, Modifier.align(Alignment.BottomCenter).padding(bottom = NavBarHeight + (if (p.current != null) 92.dp else 14.dp)))
+
+            // Подтверждение удаления файла с NAS — действие необратимо.
+            vm.pendingDelete?.let { song ->
+                AlertDialog(
+                    onDismissRequest = vm::dismissDelete,
+                    containerColor = Surface1,
+                    shape = RoundedCornerShape(24.dp),
+                    icon = { Icon(Icons.Rounded.DeleteOutline, null, tint = MaterialTheme.colorScheme.error) },
+                    title = { Text("Удалить с NAS?") },
+                    text = {
+                        Text("«${song.title}» — файл будет удалён с сервера безвозвратно, вместе с ним пропадёт сама песня из библиотеки.")
+                    },
+                    confirmButton = {
+                        TextButton(onClick = vm::confirmDelete) {
+                            Text("Удалить", color = MaterialTheme.colorScheme.error)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = vm::dismissDelete) { Text("Отмена") }
+                    },
+                )
+            }
+        }
         }
     }
 }
@@ -200,13 +228,14 @@ fun BottomNavBar(current: Screen, hazeState: HazeState, onSelect: (Screen) -> Un
     val outline = LocalSonoraColors.current.outline
     // «Матовое стекло»: контент за панелью размывается, сверху лёгкий тонирующий слой.
     val hazeStyle = HazeStyle(
-        tint = HazeTint(Surface1.copy(alpha = 0.55f)),
-        blurRadius = 28.dp,
+        tint = HazeTint(Surface1.copy(alpha = 0.45f)),
+        blurRadius = 42.dp,
         noiseFactor = 0.05f,
     )
     Row(
         Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
             .hazeEffect(hazeState, hazeStyle)
             .drawBehind {
                 drawLine(outline.copy(alpha = 0.4f), start = Offset.Zero, end = Offset(size.width, 0f), strokeWidth = 0.5.dp.toPx())

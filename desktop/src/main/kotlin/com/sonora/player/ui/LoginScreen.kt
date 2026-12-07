@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.sonora.player.AppState
 import kotlin.math.roundToInt
+import androidx.compose.material.icons.rounded.ElectricalServices
 
 @Composable
 fun SplashScreen() {
@@ -151,11 +152,22 @@ fun LoginScreen(vm: AppState) {
                         .widthIn(max = 480.dp)
                         .offset { IntOffset(shake.value.roundToInt(), 0) },
                 ) {
-                    Field(
-                        vm.loginServer, { vm.loginServer = it }, "Адрес NAS", Icons.Rounded.Dns,
-                        placeholder = "192.168.1.10 или nas.example.com",
-                        keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.weight(1f)) {
+                            Field(
+                                vm.loginServer, { vm.loginServer = it }, "Адрес NAS", Icons.Rounded.Dns,
+                                placeholder = "192.168.1.10 или nas.example.com",
+                                keyboard = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                            )
+                        }
+                        Box(Modifier.width(110.dp)) {
+                            Field(
+                                vm.loginPort, { vm.loginPort = it.filter(Char::isDigit).take(5) }, "Порт", Icons.Rounded.ElectricalServices,
+                                placeholder = "5000",
+                                keyboard = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                            )
+                        }
+                    }
                     SwitchRow("HTTPS", "Порт по умолчанию 5001 вместо 5000", vm.loginHttps) { vm.loginHttps = it }
                     AnimatedVisibility(vm.loginHttps, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                         SwitchRow(
