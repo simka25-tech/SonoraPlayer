@@ -54,10 +54,18 @@ import com.sonora.player.MainViewModel
 import com.sonora.player.data.SynologySource
 import com.sonora.player.data.ThemeMode
 import kotlin.math.abs
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.Slider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 
 /** Полноэкранные параметры вместо нижней шторки — корневая вкладка нижней панели. */
 @Composable
 fun SettingsScreen(vm: MainViewModel, bottomPad: Dp) {
+    var eqOpen by remember { mutableStateOf(false) }
     val settings by vm.settings.collectAsStateWithLifecycle()
     Column(
         Modifier
@@ -80,7 +88,16 @@ fun SettingsScreen(vm: MainViewModel, bottomPad: Dp) {
         }
         SettingRow(Icons.Rounded.DeleteSweep, "Очистить историю", "Недавние и «Чаще всего»", onClick = vm::clearHistory)
         SettingRow(
-            Icons.Rounded.SystemUpdateAlt, "Проверить обновления", "Версия 1.4.1 — поиск новой на GitHub",
+            Icons.Rounded.BarChart, "Статистика", "Топы треков, исполнителей, время прослушивания",
+            onClick = vm::openStats,
+        )
+        SettingRow(
+            Icons.Rounded.GraphicEq, "Эквалайзер", "Настройка частотных полос",
+            onClick = { eqOpen = true },
+        )
+        CrossfadeRow(vm)
+        SettingRow(
+            Icons.Rounded.SystemUpdateAlt, "Проверить обновления", "Версия 1.4.2 — поиск новой на GitHub",
             onClick = { vm.checkForUpdate(manual = true) },
         )
         SettingRow(
@@ -89,12 +106,16 @@ fun SettingsScreen(vm: MainViewModel, bottomPad: Dp) {
             onClick = vm::logout,
         )
         Text(
-            "Sonora 1.4.1",
+            "Sonora 1.4.2",
             Modifier.fillMaxWidth(),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
+    }
+
+    if (eqOpen) {
+        EqualizerDialog(vm) { eqOpen = false }
     }
 }
 
@@ -191,5 +212,35 @@ fun SettingRow(
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         trailing?.invoke()
+    }
+}
+
+/** Выбор длительности кроссфейда. */
+@Composable
+private fun CrossfadeRow(vm: MainViewModel) {
+    val sec by vm.crossfadeSec.collectAsStateWithLifecycle()
+    Column(Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Rounded.SwapHoriz, null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Кроссфейд", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    if (sec == 0) "Выключен — короткое затухание" else "$sec сек перетекания треков",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Slider(
+            value = sec.toFloat(),
+            onValueChange = { vm.setCrossfade(it.toInt()) },
+            valueRange = 0f..12f,
+            steps = 11,
+        )
     }
 }

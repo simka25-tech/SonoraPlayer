@@ -57,6 +57,8 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -87,6 +89,8 @@ private val sectionIcons = mapOf(
     Section.History to Icons.Rounded.History,
     Section.Online to Icons.Rounded.Public,
     Section.Downloads to Icons.Rounded.DownloadForOffline,
+    Section.Playlists to Icons.Rounded.QueueMusic,
+    Section.Stats to Icons.Rounded.BarChart,
 )
 
 /** Главный макет: боковая панель, контент, очередь справа, плеер снизу и полноэкранный режим поверх. */

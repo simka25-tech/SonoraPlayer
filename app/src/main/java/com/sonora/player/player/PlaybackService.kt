@@ -26,6 +26,12 @@ class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private var bitmapLoader: CoverBitmapLoader? = null
 
+    companion object {
+        /** Аудиосессия ExoPlayer — нужна эквалайзеру в UI-процессе. */
+        @Volatile
+        var audioSessionId: Int = 0
+    }
+
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
@@ -44,6 +50,7 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+        audioSessionId = player.audioSessionId
 
         val activityIntent = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),

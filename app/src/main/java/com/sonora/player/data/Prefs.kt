@@ -38,6 +38,14 @@ data class Session(
 @Serializable
 data class PlayStat(val song: Song, val count: Int, val lastPlayed: Long)
 
+@Serializable
+data class Playlist(
+    val id: String,
+    val name: String,
+    val songs: List<Song> = emptyList(),
+    val createdAt: Long = 0,
+)
+
 enum class ThemeMode { System, Light, Dark }
 
 data class Settings(
@@ -59,6 +67,10 @@ class Prefs(context: Context) {
         val theme = stringPreferencesKey("theme")
         val profileName = stringPreferencesKey("profile_name")
         val profileEmoji = stringPreferencesKey("profile_emoji")
+        val playlists = stringPreferencesKey("playlists")
+        val crossfade = stringPreferencesKey("crossfade_sec")
+        val eqBands = stringPreferencesKey("eq_bands")
+        val eqEnabled = booleanPreferencesKey("eq_enabled")
     }
 
     // --- Профиль (локальный, хранится на устройстве) ---
@@ -123,6 +135,72 @@ class Prefs(context: Context) {
         }
     }
 
+    // --- Плейлисты (локальные, хранятся на устройстве) ---
+    val playlists: Flow<List<Playlist>> = store.data.map { decodePlaylists(it[K.playlists]) }
+
+    private suspend fun savePlaylists(list: List<Playlist>) {
+        store.edit { it[K.playlists] = json.encodeToString(list) }
+    }
+
+    suspend fun createPlaylist(name: String): Playlist {
+        val pl = Playlist(
+            id = "pl_" + System.currentTimeMillis().toString(36),
+            name = name.trim().ifBlank { "Плейлист" },
+            createdAt = System.currentTimeMillis(),
+        )
+        store.edit { p ->
+            val list = decodePlaylists(p[K.playlists]).toMutableList()
+            list.add(0, pl)
+            p[K.playlists] = json.encodeToString(list)
+        }
+        return pl
+    }
+
+    suspend fun renamePlaylist(id: String, name: String) {
+        store.edit { p ->
+            val list = decodePlaylists(p[K.playlists]).map {
+                if (it.id == id) it.copy(name = name.trim().ifBlank { it.name }) else it
+            }
+            p[K.playlists] = json.encodeToString(list)
+        }
+    }
+
+    suspend fun deletePlaylist(id: String) {
+        store.edit { p ->
+            p[K.playlists] = json.encodeToString(decodePlaylists(p[K.playlists]).filterNot { it.id == id })
+        }
+    }
+
+    suspend fun addToPlaylist(id: String, song: Song) {
+        store.edit { p ->
+            val list = decodePlaylists(p[K.playlists]).map {
+                if (it.id == id && it.songs.none { s -> s.id == song.id }) it.copy(songs = it.songs + song) else it
+            }
+            p[K.playlists] = json.encodeToString(list)
+        }
+    }
+
+    suspend fun removeFromPlaylist(id: String, songId: String) {
+        store.edit { p ->
+            val list = decodePlaylists(p[K.playlists]).map {
+                if (it.id == id) it.copy(songs = it.songs.filterNot { s -> s.id == songId }) else it
+            }
+            p[K.playlists] = json.encodeToString(list)
+        }
+    }
+
+    suspend fun removeSongEverywhere(songId: String) {
+        store.edit { p ->
+            val list = decodePlaylists(p[K.playlists]).map {
+                it.copy(songs = it.songs.filterNot { s -> s.id == songId })
+            }
+            p[K.playlists] = json.encodeToString(list)
+        }
+    }
+
+    private fun decodePlaylists(raw: String?): List<Playlist> =
+        raw?.let { runCatching { json.decodeFromString<List<Playlist>>(it) }.getOrNull() } ?: emptyList()
+
     val settings: Flow<Settings> = store.data.map {
         Settings(
             dynamicColors = it[K.dynamic] ?: true,
@@ -146,6 +224,26 @@ class Prefs(context: Context) {
 
     private fun decodeSongs(raw: String?): List<Song> =
         raw?.let { runCatching { json.decodeFromString<List<Song>>(it) }.getOrNull() }.orEmpty()
+
+    // --- Кроссфейд (секунды затухания, 0 = выключен) ---
+    val crossfadeSec: Flow<Int> = store.data.map { it[K.crossfade]?.toIntOrNull() ?: 0 }
+
+    suspend fun setCrossfade(sec: Int) {
+        store.edit { it[K.crossfade] = sec.toString() }
+    }
+
+    // --- Эквалайзер: включён + уровни полос в миллибелах ---
+    val eqEnabled: Flow<Boolean> = store.data.map { it[K.eqEnabled] ?: false }
+    val eqBands: Flow<List<Int>> = store.data.map { p ->
+        p[K.eqBands]?.split(',')?.mapNotNull { it.toIntOrNull() } ?: emptyList()
+    }
+
+    suspend fun setEq(enabled: Boolean, bands: List<Int>) {
+        store.edit {
+            it[K.eqEnabled] = enabled
+            it[K.eqBands] = bands.joinToString(",")
+        }
+    }
 
     private fun decodeStats(raw: String?): List<PlayStat> =
         raw?.let { runCatching { json.decodeFromString<List<PlayStat>>(it) }.getOrNull() }.orEmpty()

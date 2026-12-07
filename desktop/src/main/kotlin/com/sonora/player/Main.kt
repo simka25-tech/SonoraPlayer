@@ -236,6 +236,11 @@ private fun SonoraRoot(app: AppState, onTheme: (Boolean) -> Unit) {
                 }
             }
 
+            // Выбор плейлиста для трека.
+            app.playlistPickerFor?.let { song ->
+                com.sonora.player.ui.AddToPlaylistDialog(app, song) { app.playlistPickerFor = null }
+            }
+
             // Уведомление о новой версии с прогрессом загрузки.
             app.updateInfo?.takeIf { !app.updateDismissed }?.let { info ->
                 val progress = app.updateProgress

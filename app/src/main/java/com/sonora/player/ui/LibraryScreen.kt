@@ -56,7 +56,7 @@ import com.sonora.player.MainViewModel
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-private val libraryTabs = listOf("Треки", "Альбомы", "Исполнители", "Избранное")
+private val libraryTabs = listOf("Треки", "Альбомы", "Исполнители", "Избранное", "Плейлисты")
 
 @Composable
 fun LibraryScreen(vm: MainViewModel, bottomPad: Dp) {
@@ -84,7 +84,8 @@ fun LibraryScreen(vm: MainViewModel, bottomPad: Dp) {
                 0 -> SongsPage(vm, bottomPad)
                 1 -> AlbumsPage(vm, bottomPad)
                 2 -> ArtistsPage(vm, bottomPad)
-                else -> FavoritesPage(vm, bottomPad)
+                3 -> FavoritesPage(vm, bottomPad)
+                else -> PlaylistsPage(vm, bottomPad)
             }
         }
     }

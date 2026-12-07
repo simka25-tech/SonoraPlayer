@@ -59,6 +59,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -280,6 +281,7 @@ fun SongMenu(expanded: Boolean, isFavorite: Boolean, onDismiss: () -> Unit, onAc
             if (isFavorite) "Убрать из избранного" else "В избранное",
         ) { onAction(SongAction.ToggleFavorite) }
         MenuItem(Icons.Rounded.Album, "Перейти к альбому") { onAction(SongAction.GoToAlbum) }
+        MenuItem(Icons.Rounded.PlaylistAdd, "В плейлист") { onAction(SongAction.AddToPlaylist) }
         MenuItem(Icons.Rounded.Person, "Перейти к исполнителю") { onAction(SongAction.GoToArtist) }
         if (LocalCanDelete.current) {
             HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))

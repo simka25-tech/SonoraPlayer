@@ -50,9 +50,11 @@ sealed interface Screen {
     data object Settings : Screen
     data class AlbumDetail(val album: Album) : Screen
     data class ArtistDetail(val artist: Artist) : Screen
+    data class PlaylistDetail(val playlistId: String) : Screen
+    data object Stats : Screen
 }
 
-enum class SongAction { PlayNext, AddToQueue, ToggleFavorite, GoToAlbum, GoToArtist, DeleteFromNas }
+enum class SongAction { PlayNext, AddToQueue, ToggleFavorite, GoToAlbum, GoToArtist, DeleteFromNas, AddToPlaylist }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val sonora = app as SonoraApp
@@ -101,6 +103,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // --- Профиль ---
     val profileName: StateFlow<String> = prefs.profileName.stateIn(viewModelScope, SharingStarted.Eagerly, "")
     val profileEmoji: StateFlow<String> = prefs.profileEmoji.stateIn(viewModelScope, SharingStarted.Eagerly, "")
+    val playlists: StateFlow<List<com.sonora.player.data.Playlist>> = prefs.playlists.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val crossfadeSec: StateFlow<Int> = prefs.crossfadeSec.stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+    val eqEnabled: StateFlow<Boolean> = prefs.eqEnabled.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val eqBands: StateFlow<List<Int>> = prefs.eqBands.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    init {
+        // Настройки эквалайзера применяются к звуку при каждом изменении.
+        viewModelScope.launch {
+            kotlinx.coroutines.flow.combine(eqEnabled, eqBands) { e, b -> e to b }.collect {
+                applyEqualizer()
+            }
+        }
+        // Кроссфейд — в плеер.
+        viewModelScope.launch {
+            crossfadeSec.collect { player.crossfadeSec = it }
+        }
+    }
 
     private val sourceFlow = snapshotFlow { source }
 
@@ -423,6 +442,67 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // --- Удаление треков с NAS ---
 
     /** Трек, для которого показан диалог подтверждения удаления. */
+    /** Трек, для которого открыт выбор плейлиста. */
+    var playlistPickerFor by mutableStateOf<Song?>(null)
+
+    // --- Плейлисты ---
+
+    fun createPlaylist(name: String) {
+        viewModelScope.launch {
+            prefs.createPlaylist(name)
+            notify("Плейлист создан")
+        }
+    }
+
+    fun renamePlaylist(id: String, name: String) {
+        viewModelScope.launch { prefs.renamePlaylist(id, name) }
+    }
+
+    fun deletePlaylist(id: String) {
+        viewModelScope.launch {
+            prefs.deletePlaylist(id)
+            notify("Плейлист удалён")
+        }
+    }
+
+    fun addToPlaylist(id: String, song: Song) {
+        viewModelScope.launch {
+            prefs.addToPlaylist(id, song)
+            notify("Добавлено в плейлист")
+        }
+    }
+
+    fun removeFromPlaylist(id: String, songId: String) {
+        viewModelScope.launch { prefs.removeFromPlaylist(id, songId) }
+    }
+
+    fun openPlaylist(id: String) = push(Screen.PlaylistDetail(id))
+    fun openStats() = push(Screen.Stats)
+
+    // --- Кроссфейд и эквалайзер ---
+
+    fun setCrossfade(sec: Int) {
+        viewModelScope.launch { prefs.setCrossfade(sec) }
+    }
+
+    fun setEq(enabled: Boolean, bands: List<Int>) {
+        viewModelScope.launch { prefs.setEq(enabled, bands) }
+    }
+
+    /** Применяет настройки эквалайзера к текущей аудиосессии. Вызывается при изменении настроек и старте трека. */
+    fun applyEqualizer() {
+        val sid = com.sonora.player.player.PlaybackService.audioSessionId
+        if (sid != 0) {
+            com.sonora.player.player.EqManager.attach(sid)
+            com.sonora.player.player.EqManager.apply(eqEnabled.value, eqBands.value)
+        }
+    }
+
+    /** Песня удалена с NAS — убираем её и из плейлистов. */
+    fun purgeSong(songId: String) {
+        viewModelScope.launch { prefs.removeSongEverywhere(songId) }
+    }
+
     // --- Обновления приложения ---
 
     var updateInfo by mutableStateOf<com.sonora.player.data.UpdateInfo?>(null)
@@ -499,6 +579,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 songs = songs.filter { it.id != song.id }
                 searchResult = searchResult?.let { it.copy(songs = it.songs.filter { s -> s.id != song.id }) }
                 prefs.removeFavorite(song.id)
+                prefs.removeSongEverywhere(song.id)
                 prefs.removeStat(song.id)
                 // Убираем из очереди воспроизведения.
                 val q = player.state.value.queue
@@ -554,6 +635,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 playerExpanded = false
                 openArtist(Artist(song.artist))
             }
+            SongAction.AddToPlaylist -> playlistPickerFor = song
             SongAction.DeleteFromNas -> {
                 if (source?.canDelete == true) pendingDelete = song
                 else notify("Удаление недоступно для этого источника")

@@ -72,6 +72,10 @@ class PlayerController(private val context: Context) {
     /** Множитель громкости таймера сна — совмещается с плавными переходами треков. */
     private var sleepFade = 1f
 
+    /** Длительность кроссфейда в секундах (0 — короткие штатные затухания). */
+    @Volatile
+    var crossfadeSec: Int = 0
+
     /** Вызывается, когда начинает играть новый трек (для истории и статистики). */
     var onSongStarted: ((Song) -> Unit)? = null
 
@@ -284,7 +288,10 @@ class PlayerController(private val context: Context) {
             return
         }
         val pos = c.currentPosition
-        val factor = minOf(pos / FADE_IN.toFloat(), (dur - pos) / FADE_OUT.toFloat(), 1f).coerceIn(0f, 1f)
+        val cf = crossfadeSec
+        val fadeIn = if (cf > 0) cf * 1000f else FADE_IN.toFloat()
+        val fadeOut = if (cf > 0) cf * 1000f else FADE_OUT.toFloat()
+        val factor = minOf(pos / fadeIn, (dur - pos) / fadeOut, 1f).coerceIn(0f, 1f)
         c.volume = factor * sleepFade
     }
 

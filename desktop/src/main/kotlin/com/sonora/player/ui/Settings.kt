@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sonora.player.AppState
 import com.sonora.player.data.ThemeMode
+import androidx.compose.material3.Slider
 
 /** Окно настроек поверх приложения: затемнение и всплывающая карточка. */
 @Composable
@@ -118,6 +119,8 @@ fun SettingsDialog(app: AppState, onClose: () -> Unit) {
                     }
                     PillButton("Очистить", Icons.Rounded.DeleteSweep, primary = false, onClick = app::clearHistory)
                 }
+                Group("Воспроизведение")
+                CrossfadeSlider(app)
                 Group("Обновления")
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PillButton("Проверить обновления", Icons.Rounded.SystemUpdateAlt, primary = false) { app.checkForUpdate(manual = true) }
@@ -126,7 +129,7 @@ fun SettingsDialog(app: AppState, onClose: () -> Unit) {
                 Hotkeys()
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Sonora 1.4.1 · музыка с Synology Audio Station, Internet Archive и Jamendo",
+                    "Sonora 1.4.2 · музыка с Synology Audio Station, Internet Archive и Jamendo",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -283,5 +286,27 @@ fun ThemeSelector(mode: ThemeMode, onChange: (ThemeMode) -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** Выбор длительности кроссфейда. */
+@Composable
+private fun CrossfadeSlider(app: AppState) {
+    val sec = app.settings.crossfadeSec
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Кроссфейд", Modifier.weight(1f))
+            Text(
+                if (sec == 0) "Выключен" else "$sec сек",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Slider(
+            value = sec.toFloat(),
+            onValueChange = { app.setCrossfade(it.toInt()) },
+            valueRange = 0f..12f,
+            steps = 11,
+        )
     }
 }

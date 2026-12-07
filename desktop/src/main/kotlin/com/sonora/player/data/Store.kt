@@ -53,6 +53,15 @@ data class Settings(
     val downloadDir: String = "",
     val profileName: String = "",
     val profileEmoji: String = "",
+    val crossfadeSec: Int = 0,
+)
+
+@Serializable
+data class Playlist(
+    val id: String,
+    val name: String,
+    val songs: List<Song> = emptyList(),
+    val createdAt: Long = 0,
 )
 
 @Serializable
@@ -62,6 +71,7 @@ data class StoreData(
     val stats: List<PlayStat> = emptyList(),
     val settings: Settings = Settings(),
     val downloads: List<Song> = emptyList(),
+    val playlists: List<Playlist> = emptyList(),
 )
 
 /** Настройки, избранное и история в JSON-файле sonora.json в [AppDirs.data]. */
@@ -101,6 +111,39 @@ class Store {
 
     fun removeFavorite(songId: String) = _data.update { d ->
         d.copy(favorites = d.favorites.filterNot { it.id == songId })
+    }
+
+    fun createPlaylist(name: String) = _data.update { d ->
+        val pl = Playlist(
+            id = "pl_" + System.currentTimeMillis().toString(36),
+            name = name.trim().ifBlank { "Плейлист" },
+            createdAt = System.currentTimeMillis(),
+        )
+        d.copy(playlists = listOf(pl) + d.playlists)
+    }
+
+    fun renamePlaylist(id: String, name: String) = _data.update { d ->
+        d.copy(playlists = d.playlists.map { if (it.id == id) it.copy(name = name.trim().ifBlank { it.name }) else it })
+    }
+
+    fun deletePlaylist(id: String) = _data.update { d ->
+        d.copy(playlists = d.playlists.filterNot { it.id == id })
+    }
+
+    fun addToPlaylist(id: String, song: Song) = _data.update { d ->
+        d.copy(playlists = d.playlists.map {
+            if (it.id == id && it.songs.none { s -> s.id == song.id }) it.copy(songs = it.songs + song) else it
+        })
+    }
+
+    fun removeFromPlaylist(id: String, songId: String) = _data.update { d ->
+        d.copy(playlists = d.playlists.map {
+            if (it.id == id) it.copy(songs = it.songs.filterNot { s -> s.id == songId }) else it
+        })
+    }
+
+    fun removeSongEverywhere(songId: String) = _data.update { d ->
+        d.copy(playlists = d.playlists.map { it.copy(songs = it.songs.filterNot { s -> s.id == songId }) })
     }
 
     fun toggleFavorite(song: Song) = _data.update { d ->

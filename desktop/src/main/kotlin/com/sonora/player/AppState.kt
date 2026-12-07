@@ -63,6 +63,8 @@ enum class Section(val title: String) {
     History("История"),
     Online("Интернет"),
     Downloads("Загрузки"),
+    Playlists("Плейлисты"),
+    Stats("Статистика"),
 }
 
 sealed interface Screen {
@@ -72,7 +74,7 @@ sealed interface Screen {
     data class OnlineRelease(val release: OnlineAlbum) : Screen
 }
 
-enum class SongAction { PlayNext, AddToQueue, ToggleFavorite, GoToAlbum, GoToArtist, Delete }
+enum class SongAction { PlayNext, AddToQueue, ToggleFavorite, GoToAlbum, GoToArtist, Delete, AddToPlaylist }
 
 @Stable
 class AppState(val store: Store, val player: AudioPlayer) {
@@ -195,6 +197,7 @@ class AppState(val store: Store, val player: AudioPlayer) {
         player.onSongStarted = { song -> store.recordPlay(song) }
         player.onError = { message -> scope.launch { notify(message) } }
         player.onVolumeChanged = { v -> store.updateSettings { it.copy(volume = v) } }
+        player.crossfadeSec = settings.crossfadeSec
         scope.launch { restore() }
     }
 
@@ -514,7 +517,41 @@ class AppState(val store: Store, val player: AudioPlayer) {
             SongAction.GoToAlbum -> openAlbum(Album(song.album, song.albumArtist.ifBlank { song.artist }, song.year))
             SongAction.GoToArtist -> openArtist(Artist(song.artist))
             SongAction.Delete -> if (src.canDelete) pendingDelete = song else notify("Источник не поддерживает удаление")
+            SongAction.AddToPlaylist -> playlistPickerFor = song
         }
+    }
+
+    // --- Плейлисты ---
+
+    val playlists get() = store.data.value.playlists
+    var playlistPickerFor by mutableStateOf<Song?>(null)
+    var openPlaylistId by mutableStateOf<String?>(null)
+
+    fun createPlaylist(name: String) {
+        store.createPlaylist(name)
+        notify("Плейлист создан")
+    }
+
+    fun renamePlaylist(id: String, name: String) = store.renamePlaylist(id, name)
+
+    fun deletePlaylist(id: String) {
+        store.deletePlaylist(id)
+        if (openPlaylistId == id) openPlaylistId = null
+        notify("Плейлист удалён")
+    }
+
+    fun addToPlaylist(id: String, song: Song) {
+        store.addToPlaylist(id, song)
+        notify("Добавлено в плейлист")
+    }
+
+    fun removeFromPlaylist(id: String, songId: String) = store.removeFromPlaylist(id, songId)
+
+    // --- Кроссфейд ---
+
+    fun setCrossfade(sec: Int) {
+        updateSettings { it.copy(crossfadeSec = sec) }
+        player.crossfadeSec = sec
     }
 
     // --- Обновления приложения ---
@@ -588,6 +625,7 @@ class AppState(val store: Store, val player: AudioPlayer) {
                 src.delete(song)
                 // Убираем следы трека локально и обновляем библиотеку.
                 store.removeFavorite(song.id)
+                store.removeSongEverywhere(song.id)
                 player.removeFromQueue(song.id)
                 loadLibrary()
                 notify("«${song.title}» удалён с NAS")
@@ -797,7 +835,7 @@ class AppState(val store: Store, val player: AudioPlayer) {
     }
 
     private companion object {
-        const val CURRENT_VERSION = "1.4.1"
+        const val CURRENT_VERSION = "1.4.2"
         const val PAGE = 300
     }
 }

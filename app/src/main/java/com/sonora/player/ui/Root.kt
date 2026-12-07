@@ -132,6 +132,11 @@ fun SonoraRoot(vm: MainViewModel) {
             }
             Toast(vm.toast, Modifier.align(Alignment.BottomCenter).padding(bottom = NavBarHeight + (if (p.current != null) 92.dp else 14.dp)))
 
+            // Выбор плейлиста для трека.
+            vm.playlistPickerFor?.let { song ->
+                AddToPlaylistDialog(vm, song) { vm.playlistPickerFor = null }
+            }
+
             // Уведомление о новой версии с красивой загрузкой.
             vm.updateInfo?.takeIf { !vm.updateDismissed }?.let { info ->
                 val progress = vm.updateProgress
@@ -239,6 +244,8 @@ private fun MainScreen(vm: MainViewModel, p: PlayerUiState) {
                     Screen.Settings -> SettingsScreen(vm, bottomPad)
                     is Screen.AlbumDetail -> AlbumScreen(vm, screen.album, bottomPad)
                     is Screen.ArtistDetail -> ArtistScreen(vm, screen.artist, bottomPad)
+            is Screen.PlaylistDetail -> PlaylistScreen(vm, screen.playlistId, bottomPad)
+            Screen.Stats -> StatsScreen(vm, bottomPad)
                 }
             }
         }

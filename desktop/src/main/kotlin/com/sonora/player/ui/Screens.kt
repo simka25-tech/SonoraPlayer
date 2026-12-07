@@ -116,6 +116,8 @@ fun ScreenContent(app: AppState, screen: Screen) {
             Section.History -> HistoryScreen(app)
             Section.Online -> OnlineScreen(app)
             Section.Downloads -> DownloadsScreen(app)
+            Section.Playlists -> PlaylistsScreen(app)
+            Section.Stats -> StatsScreen(app)
         }
         is Screen.AlbumDetail -> AlbumScreen(app, screen)
         is Screen.ArtistDetail -> ArtistScreen(app, screen)

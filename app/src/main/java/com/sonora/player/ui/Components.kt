@@ -66,6 +66,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
@@ -279,6 +280,7 @@ fun SongMenu(expanded: Boolean, isFavorite: Boolean, onDismiss: () -> Unit, onAc
             if (isFavorite) "Убрать из избранного" else "В избранное",
         ) { onAction(SongAction.ToggleFavorite) }
         MenuItem(Icons.Rounded.Album, "Перейти к альбому") { onAction(SongAction.GoToAlbum) }
+        MenuItem(Icons.Rounded.PlaylistAdd, "В плейлист") { onAction(SongAction.AddToPlaylist) }
         MenuItem(Icons.Rounded.Person, "Перейти к исполнителю") { onAction(SongAction.GoToArtist) }
         if (canDelete) {
             MenuItem(Icons.Rounded.DeleteOutline, "Удалить с NAS", tint = MaterialTheme.colorScheme.error) { onAction(SongAction.DeleteFromNas) }

@@ -485,14 +485,20 @@ class AudioPlayer(initialVolume: Float) {
     }
 
     /** Плавное начало и конец трека: поднимаем громкость за 0.8с в начале и гасим за 1.2с в конце. */
+    /** Длительность кроссфейда в секундах (0 — короткие штатные затухания). */
+    @Volatile
+    var crossfadeSec: Int = 0
+
     private fun updateTrackFade() {
         if (!ready || wantPlay.not()) return
         val total = durationMs()
         val pos = estimatedPosition()
+        val edgeIn = if (crossfadeSec > 0) crossfadeSec * 1000L else EDGE_IN_MS
+        val edgeOut = if (crossfadeSec > 0) crossfadeSec * 1000L else EDGE_OUT_MS
         val f = when {
             pos < 0 || total <= 0 -> 1f
-            total - pos in 1..EDGE_OUT_MS -> ((total - pos) / EDGE_OUT_MS.toFloat()).coerceIn(0f, 1f)
-            pos < EDGE_IN_MS -> ((pos + 100f) / EDGE_IN_MS).coerceIn(0f, 1f)
+            total - pos in 1..edgeOut -> ((total - pos) / edgeOut.toFloat()).coerceIn(0f, 1f)
+            pos < edgeIn -> ((pos + 100f) / edgeIn).coerceIn(0f, 1f)
             else -> 1f
         }
         if (f != trackFade) {
