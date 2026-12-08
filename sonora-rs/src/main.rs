@@ -226,6 +226,16 @@ impl App {
 
         if std::env::var("SONORA_DEMO").is_ok() {
             app.enter_demo();
+            if let Ok(scr) = std::env::var("SONORA_SCREEN") {
+                app.screen = match scr.as_str() {
+                    "search" => Screen::Search,
+                    "library" => Screen::Library,
+                    "playlists" => Screen::Playlists,
+                    "stats" => Screen::Stats,
+                    "settings" => Screen::Settings,
+                    _ => Screen::Home,
+                };
+            }
         }
         // автовход по сохранённой сессии
         let session = app.store.data.read().unwrap().session.clone();
