@@ -10,60 +10,118 @@ on:
 permissions:
   contents: write
 
+env:
+  VER: 1.4.3
+
 jobs:
-  linux:
+  # ---------- ПК на Rust ----------
+  rust-linux:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
         with:
-          distribution: temurin
-          java-version: "21"
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Build portable tar.gz
-        working-directory: desktop
-        run: ./packaging/linux/build-tarball.sh
+          workspaces: sonora-rs
+      - name: Install system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev pkg-config
+      - name: Build release
+        working-directory: sonora-rs
+        run: cargo build --release
+      - name: Package tar.gz
+        working-directory: sonora-rs
+        run: |
+          V="$VER"
+          STAGE="stage/sonora-${V}-linux-x86_64"
+          mkdir -p "$STAGE/bin"
+          cp target/release/sonora "$STAGE/bin/sonora-bin"
+          cp packaging/linux/bin-sonora-wrapper "$STAGE/bin/Sonora"
+          chmod +x "$STAGE/bin/Sonora" "$STAGE/bin/sonora-bin"
+          cp packaging/linux/install.sh packaging/linux/sonora.desktop packaging/linux/sonora.png "$STAGE/"
+          echo "Sonora $V для Linux x86_64. Установка: ./install.sh" > "$STAGE/README.txt"
+          tar -czf "sonora-${V}-linux-x86_64.tar.gz" -C stage "sonora-${V}-linux-x86_64"
+          sha256sum "sonora-${V}-linux-x86_64.tar.gz" > "sonora-${V}-linux-x86_64.tar.gz.sha256"
       - uses: actions/upload-artifact@v4
         with:
           name: sonora-linux
           path: |
-            desktop/build/dist/*.tar.gz
-            desktop/build/dist/*.sha256
+            sonora-rs/*.tar.gz
+            sonora-rs/*.sha256
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            desktop/build/dist/*.tar.gz
-            desktop/build/dist/*.sha256
+            sonora-rs/*.tar.gz
+            sonora-rs/*.sha256
 
-  windows:
+  rust-windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
         with:
-          distribution: temurin
-          java-version: "21"
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Build portable app
-        working-directory: desktop
-        run: .\gradlew.bat createDistributable
-      - name: Zip distributable
+          workspaces: sonora-rs
+      - name: Build release
+        working-directory: sonora-rs
+        run: cargo build --release
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+      - name: Build installer
         shell: pwsh
+        working-directory: sonora-rs
         run: |
-          New-Item -ItemType Directory -Force desktop/build/dist | Out-Null
-          Compress-Archive -Force -Path desktop/build/compose/binaries/main/app/Sonora -DestinationPath desktop/build/dist/sonora-1.4.2-windows-x86_64.zip
+          New-Item -ItemType Directory -Force dist | Out-Null
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging/windows/installer.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
       - uses: actions/upload-artifact@v4
         with:
           name: sonora-windows
-          path: desktop/build/dist/*.zip
+          path: sonora-rs/dist/*.exe
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: desktop/build/dist/*.zip
+          files: sonora-rs/dist/*.exe
 
+  rust-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: sonora-rs
+      - name: Build release
+        working-directory: sonora-rs
+        run: cargo build --release
+      - name: Package .app tarball
+        working-directory: sonora-rs
+        run: |
+          V="$VER"
+          APP="stage/Sonora.app/Contents"
+          mkdir -p "$APP/MacOS" "$APP/Resources"
+          cp target/release/sonora "$APP/MacOS/sonora"
+          cp packaging/macos/Info.plist "$APP/Info.plist"
+          cp packaging/linux/sonora.png "$APP/Resources/sonora.png" 2>/dev/null || true
+          mkdir -p "stage/sonora-${V}-macos-aarch64"
+          mv stage/Sonora.app "stage/sonora-${V}-macos-aarch64/"
+          echo "Перетащите Sonora.app в Applications. При первом запуске: правый клик → Открыть." > "stage/sonora-${V}-macos-aarch64/README.txt"
+          tar -czf "sonora-${V}-macos-aarch64.tar.gz" -C stage "sonora-${V}-macos-aarch64"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sonora-macos
+          path: sonora-rs/*.tar.gz
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: sonora-rs/*.tar.gz
+
+  # ---------- Android (Kotlin, без изменений) ----------
   android:
     runs-on: ubuntu-latest
     steps:
@@ -78,22 +136,20 @@ jobs:
       - name: Build release APK
         env:
           SONORA_KEYSTORE: ${{ github.workspace }}/release-keystore.jks
-          SONORA_STORE_PASSWORD: ${{ secrets.SONORA_KEYSTORE_PASSWORD }}
+          SONORA_KEYSTORE_PASSWORD: ${{ secrets.SONORA_KEYSTORE_PASSWORD }}
           SONORA_KEY_ALIAS: ${{ secrets.SONORA_KEY_ALIAS }}
-          SONORA_KEY_PASSWORD: ${{ secrets.SONORA_KEYSTORE_PASSWORD }}
-        run: |
-          chmod +x gradlew
-          ./gradlew :app:assembleRelease
+          SONORA_KEY_PASSWORD: ${{ secrets.SONORA_KEY_PASSWORD }}
+        run: sh gradlew :app:assembleRelease --no-daemon
       - name: Rename APK
         run: |
-          mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk out/sonora-1.4.2-android.apk
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/sonora-${{ env.VER }}-android.apk"
       - uses: actions/upload-artifact@v4
         with:
           name: sonora-android
-          path: out/*.apk
+          path: dist/*.apk
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: out/*.apk
+          files: dist/*.apk

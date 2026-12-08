@@ -106,7 +106,7 @@ fun SettingsScreen(vm: MainViewModel, bottomPad: Dp) {
             onClick = vm::logout,
         )
         Text(
-            "Sonora 1.4.2",
+            "Sonora 1.4.3",
             Modifier.fillMaxWidth(),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
