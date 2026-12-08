@@ -136,9 +136,9 @@ jobs:
       - name: Build release APK
         env:
           SONORA_KEYSTORE: ${{ github.workspace }}/release-keystore.jks
-          SONORA_KEYSTORE_PASSWORD: ${{ secrets.SONORA_KEYSTORE_PASSWORD }}
+          SONORA_STORE_PASSWORD: ${{ secrets.SONORA_KEYSTORE_PASSWORD }}
           SONORA_KEY_ALIAS: ${{ secrets.SONORA_KEY_ALIAS }}
-          SONORA_KEY_PASSWORD: ${{ secrets.SONORA_KEY_PASSWORD }}
+          SONORA_KEY_PASSWORD: ${{ secrets.SONORA_KEYSTORE_PASSWORD }}
         run: sh gradlew :app:assembleRelease --no-daemon
       - name: Rename APK
         run: |

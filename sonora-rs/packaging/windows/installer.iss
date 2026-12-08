@@ -15,8 +15,6 @@ OutputBaseFilename=sonora-{#AppVersion}-windows-setup
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallMode=x64compatible
 UninstallDisplayIcon={app}\sonora.exe
 SetupIconFile=compiler:SetupClassicIcon.ico
 
