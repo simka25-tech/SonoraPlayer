@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Sonora
-Comment=Музыка с вашего Synology NAS
-Exec=@EXEC@
-Icon=sonora
-Terminal=false
-Categories=Audio;Music;Player;
-Keywords=music;nas;synology;audio;

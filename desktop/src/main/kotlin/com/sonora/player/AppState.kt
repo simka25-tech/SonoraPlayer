@@ -835,7 +835,7 @@ class AppState(val store: Store, val player: AudioPlayer) {
     }
 
     private companion object {
-        const val CURRENT_VERSION = "1.4.2"
+        const val CURRENT_VERSION = "1.4.3"
         const val PAGE = 300
     }
 }

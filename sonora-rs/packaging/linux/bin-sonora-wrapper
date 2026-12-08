@@ -1,3 +1,0 @@
-#!/bin/sh
-# Лаунчер Sonora: запускает Rust-бинарник рядом с собой.
-exec "$(dirname "$0")/sonora-bin" "$@"
